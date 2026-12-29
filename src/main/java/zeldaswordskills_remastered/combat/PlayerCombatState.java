@@ -10,7 +10,7 @@ public final class PlayerCombatState {
     public static final int DODGE_IMMUNITY_TICKS = 20;
     public static final int PARRY_COOLDOWN_TICKS = 60;
     public static final int SPIN_ROUND_TICKS = 8;
-    public static final int SWORD_BEAM_COOLDOWN_TICKS = 40;
+    public static final int SWORD_BEAM_COOLDOWN_TICKS = 20;
     public static final int DOUBLE_JUMP_COOLDOWN_TICKS = 60;
     /** Ticks between the repeated vanilla sword sweeps of a climbing Rising Cut. */
     public static final long RISING_CUT_SLASH_INTERVAL_TICKS = 2L;

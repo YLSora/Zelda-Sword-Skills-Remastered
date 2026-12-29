@@ -1,0 +1,13 @@
+{
+  "structures": [
+    {"structure": "zeldaswordskills_remastered:grapple_sanctum", "weight": 2},
+    {"structure": "zeldaswordskills_remastered:magma_vault", "weight": 2}
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 20,
+    "separation": 9,
+    "salt": 739154283,
+    "spread_type": "linear"
+  }
+}

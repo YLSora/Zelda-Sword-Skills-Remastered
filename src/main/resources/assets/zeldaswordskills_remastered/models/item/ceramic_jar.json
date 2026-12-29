@@ -2,9 +2,9 @@
     "parent": "zeldaswordskills_remastered:block/ceramic_jar",
     "display": {
         "gui": {
-        	"rotation": [ 0, 0, 0 ],
-            "translation": [ 0, 2, 0.5 ],
-            "scale": [ 1.7, 1.7, 1.7 ]
+            "rotation": [ 20, 30, 0 ],
+            "translation": [ 0.8, 2.9, 0 ],
+            "scale": [ 1.15, 1.15, 1.15 ]
         },
         "thirdperson": {
             "rotation": [ 60, 0, 180 ],

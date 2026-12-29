@@ -4,7 +4,7 @@
       "model": "zeldaswordskills_remastered:block/royal_block"
     },
     "ethereal=true": {
-      "model": "zeldaswordskills_remastered:block/empty"
+      "model": "zeldaswordskills_remastered:block/royal_block_ethereal"
     }
   }
 }

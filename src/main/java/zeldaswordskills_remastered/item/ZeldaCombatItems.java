@@ -18,6 +18,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions;
+import zeldaswordskills_remastered.entity.projectile.HomingArrow;
 import zeldaswordskills_remastered.entity.projectile.ZeldaArrow;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 
@@ -127,6 +128,18 @@ public final class ZeldaCombatItems {
                 }
             }
             super.releaseUsing(stack, level, living, remaining);
+        }
+
+        @Override public AbstractArrow customArrow(AbstractArrow arrow) {
+            AbstractArrow result = super.customArrow(arrow);
+            if (result != null && !result.level().isClientSide && result.getOwner() instanceof LivingEntity shooter
+                    && EquipmentItem.isWearingMask(shooter, EquipmentItem.Gear.HAWKEYE_MASK)) {
+                LivingEntity target = HomingArrow.acquireLookTarget(shooter, 64, 1.0D);
+                if (target != null && result instanceof HomingArrow homing) {
+                    homing.zss$setHomingTarget(target);
+                }
+            }
+            return result;
         }
     }
 

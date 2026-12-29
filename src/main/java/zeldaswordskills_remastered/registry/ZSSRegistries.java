@@ -43,8 +43,10 @@ import zeldaswordskills_remastered.block.*;
 import zeldaswordskills_remastered.block.entity.StageNineBlockEntities;
 import zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions;
 import zeldaswordskills_remastered.block.entity.PedestalBlockEntity;
+import zeldaswordskills_remastered.block.entity.PuzzleControllerBlockEntity;
 import zeldaswordskills_remastered.effect.StunEffect;
 import zeldaswordskills_remastered.entity.projectile.ThrownRock;
+import zeldaswordskills_remastered.entity.projectile.ThrownJar;
 import zeldaswordskills_remastered.entity.projectile.ThrownBomb;
 import zeldaswordskills_remastered.entity.projectile.SwordBeam;
 import zeldaswordskills_remastered.entity.projectile.ToolProjectile;
@@ -111,6 +113,8 @@ public final class ZSSRegistries {
     public static final RegistryObject<net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType> FAIRY_POOL_PIECE = STRUCTURE_PIECES.register("fairy_pool", () -> zeldaswordskills_remastered.worldgen.FairyPoolPiece::new);
     public static final RegistryObject<net.minecraft.world.level.levelgen.structure.StructureType<zeldaswordskills_remastered.worldgen.FairyRootStructure>> FAIRY_ROOT_STRUCTURE = STRUCTURE_TYPES.register("fairy_root", () -> () -> zeldaswordskills_remastered.worldgen.FairyRootStructure.CODEC);
     public static final RegistryObject<net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType> FAIRY_ROOT_PIECE = STRUCTURE_PIECES.register("fairy_root", () -> zeldaswordskills_remastered.worldgen.FairyRootPiece::new);
+    public static final RegistryObject<net.minecraft.world.level.levelgen.structure.StructureType<zeldaswordskills_remastered.worldgen.PuzzleChamberStructure>> PUZZLE_CHAMBER_STRUCTURE = STRUCTURE_TYPES.register("puzzle_chamber", () -> () -> zeldaswordskills_remastered.worldgen.PuzzleChamberStructure.CODEC);
+    public static final RegistryObject<net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType> PUZZLE_CHAMBER_PIECE = STRUCTURE_PIECES.register("puzzle_chamber", () -> zeldaswordskills_remastered.worldgen.PuzzleChamberPiece::new);
     public static final RegistryObject<zeldaswordskills_remastered.block.FairyCoreBlock> FAIRY_POOL_CORE = BLOCKS.register("fairy_pool_core",
             () -> new zeldaswordskills_remastered.block.FairyCoreBlock(BlockBehaviour.Properties.of().strength(-1,3600000)));
     public static final RegistryObject<zeldaswordskills_remastered.block.FairyCoreBlock> FAIRY_ROOT_CORE = BLOCKS.register("fairy_root_core",
@@ -155,9 +159,9 @@ public final class ZSSRegistries {
     public static final RegistryObject<CeramicJarBlock> CERAMIC_JAR = BLOCKS.register("ceramic_jar", () -> new CeramicJarBlock(BlockBehaviour.Properties.of()
             .mapColor(MapColor.TERRACOTTA_ORANGE).strength(0, 1200).sound(SoundType.DECORATED_POT).noOcclusion()));
     public static final RegistryObject<LockedChestBlock> CHEST_INVISIBLE = BLOCKS.register("chest_invisible", () -> new LockedChestBlock(BlockBehaviour.Properties.of()
-            .mapColor(MapColor.WOOD).strength(-1, 3600000).sound(SoundType.WOOD).noOcclusion(), false));
+            .mapColor(MapColor.WOOD).strength(2.5F, 3600000).sound(SoundType.WOOD).noOcclusion(), false));
     public static final RegistryObject<LockedChestBlock> CHEST_LOCKED = BLOCKS.register("chest_locked", () -> new LockedChestBlock(BlockBehaviour.Properties.of()
-            .mapColor(MapColor.WOOD).strength(-1, 3600000).sound(SoundType.WOOD).noOcclusion(), true));
+            .mapColor(MapColor.WOOD).strength(2.5F, 3600000).sound(SoundType.WOOD).noOcclusion(), true));
     public static final RegistryObject<LockedDoorBlock> DOOR_BOSS_DESERT = bossDoor("door_boss_desert", DungeonType.DESERT);
     public static final RegistryObject<LockedDoorBlock> DOOR_BOSS_EARTH = bossDoor("door_boss_earth", DungeonType.EARTH);
     public static final RegistryObject<LockedDoorBlock> DOOR_BOSS_FIRE = bossDoor("door_boss_fire", DungeonType.FIRE);
@@ -172,9 +176,9 @@ public final class ZSSRegistries {
     public static final RegistryObject<DungeonBlocks.Core> DUNGEON_CORE_SANDSTONE = BLOCKS.register("dungeon_core_sandstone", () -> new DungeonBlocks.Core(BlockBehaviour.Properties.of()
             .mapColor(MapColor.SAND).strength(1.5F, 3600000).sound(SoundType.STONE)));
     public static final RegistryObject<DungeonBlocks.Stone> DUNGEON_STONE_STONE = BLOCKS.register("dungeon_stone_stone", () -> new DungeonBlocks.Stone(BlockBehaviour.Properties.of()
-            .mapColor(MapColor.STONE).strength(-1, 3600000).sound(SoundType.STONE)));
+            .mapColor(MapColor.STONE).strength(2.0F, 3600000).sound(SoundType.STONE)));
     public static final RegistryObject<DungeonBlocks.Stone> DUNGEON_STONE_SANDSTONE = BLOCKS.register("dungeon_stone_sandstone", () -> new DungeonBlocks.Stone(BlockBehaviour.Properties.of()
-            .mapColor(MapColor.SAND).strength(-1, 3600000).sound(SoundType.STONE)));
+            .mapColor(MapColor.SAND).strength(2.0F, 3600000).sound(SoundType.STONE)));
     public static final RegistryObject<GossipStoneBlock> GOSSIP_STONE = BLOCKS.register("gossip_stone", () -> new GossipStoneBlock(BlockBehaviour.Properties.of()
             .mapColor(MapColor.STONE).strength(10, 3600000).sound(SoundType.STONE).noOcclusion()));
     public static final RegistryObject<MechanismBlocks.Heavy> LIGHT_BLOCK = BLOCKS.register("light_block", () -> new MechanismBlocks.Heavy(BlockBehaviour.Properties.of()
@@ -212,9 +216,11 @@ public final class ZSSRegistries {
     public static final RegistryObject<MechanismBlocks.SecretStone> SECRET_STONE_END_STONE = secretStone("secret_stone_end_stone", MechanismBlocks.SecretVariant.END_STONE);
     public static final RegistryObject<MechanismBlocks.SecretStone> SECRET_STONE_NETHER_WART_BLOCK = secretStone("secret_stone_nether_wart_block", MechanismBlocks.SecretVariant.NETHER_WART_BLOCK);
     public static final RegistryObject<MechanismBlocks.TimeBlock> TIME_BLOCK = BLOCKS.register("time_block", () -> new MechanismBlocks.TimeBlock(BlockBehaviour.Properties.of()
-            .mapColor(MapColor.STONE).strength(-1, 3600000).sound(SoundType.STONE).noOcclusion(), ZSSContentIds.TIME));
+            .mapColor(MapColor.STONE).strength(-1, 3600000).sound(SoundType.STONE).noOcclusion()
+            .isViewBlocking((state, level, pos) -> !state.getValue(MechanismBlocks.TimeBlock.ETHEREAL)), ZSSContentIds.TIME));
     public static final RegistryObject<MechanismBlocks.TimeBlock> ROYAL_BLOCK = BLOCKS.register("royal_block", () -> new MechanismBlocks.TimeBlock(BlockBehaviour.Properties.of()
-            .mapColor(MapColor.COLOR_PURPLE).strength(-1, 3600000).sound(SoundType.STONE).noOcclusion(), ZSSContentIds.LULLABY));
+            .mapColor(MapColor.COLOR_PURPLE).strength(-1, 3600000).sound(SoundType.STONE).noOcclusion()
+            .isViewBlocking((state, level, pos) -> !state.getValue(MechanismBlocks.TimeBlock.ETHEREAL)), ZSSContentIds.LULLABY));
     public static final RegistryObject<WarpStoneBlock> WARP_STONE_BOLERO = warpStone("warp_stone_bolero", WarpStoneBlock.WarpSong.BOLERO);
     public static final RegistryObject<WarpStoneBlock> WARP_STONE_MINUET = warpStone("warp_stone_minuet", WarpStoneBlock.WarpSong.MINUET);
     public static final RegistryObject<WarpStoneBlock> WARP_STONE_PRELUDE = warpStone("warp_stone_prelude", WarpStoneBlock.WarpSong.PRELUDE);
@@ -231,7 +237,7 @@ public final class ZSSRegistries {
 
     public static final RegistryObject<Item> BEAM_WOODEN_ITEM = blockItem("beam_wooden", BEAM_WOODEN);
     public static final RegistryObject<Item> BOMB_FLOWER_ITEM = blockItem("bomb_flower", BOMB_FLOWER);
-    public static final RegistryObject<Item> CERAMIC_JAR_ITEM = blockItem("ceramic_jar", CERAMIC_JAR);
+    public static final RegistryObject<Item> CERAMIC_JAR_ITEM = item("ceramic_jar", () -> new CeramicJarItem(CERAMIC_JAR.get(), new Item.Properties()));
     public static final RegistryObject<Item> CHEST_INVISIBLE_ITEM = blockItem("chest_invisible", CHEST_INVISIBLE);
     public static final RegistryObject<Item> CHEST_LOCKED_ITEM = blockItem("chest_locked", CHEST_LOCKED);
     public static final RegistryObject<Item> DOOR_BOSS_DESERT_ITEM = blockItem("door_boss_desert", DOOR_BOSS_DESERT);
@@ -290,12 +296,66 @@ public final class ZSSRegistries {
             SACRED_FLAME_DIN, SACRED_FLAME_FARORE, SACRED_FLAME_NAYRU);
     public static final RegistryObject<MechanismBlocks.SecretStone> SECRET_STONE_PURPUR_BLOCK = secretStone("secret_stone_purpur_block", MechanismBlocks.SecretVariant.PURPUR_BLOCK);
     public static final RegistryObject<MechanismBlocks.SecretStone> SECRET_STONE_END_STONE_BRICKS = secretStone("secret_stone_end_stone_bricks", MechanismBlocks.SecretVariant.END_STONE_BRICKS);
+    public static final RegistryObject<MechanismBlocks.SealedGlass> SEALED_GLASS = BLOCKS.register("sealed_glass", () -> new MechanismBlocks.SealedGlass(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.COLOR_LIGHT_BLUE).strength(-1.0F, 3600000.0F).sound(SoundType.GLASS).noOcclusion()
+            .isValidSpawn((state, level, pos, entity) -> false)
+            .isRedstoneConductor((state, level, pos) -> false)
+            .isSuffocating((state, level, pos) -> false)
+            .isViewBlocking((state, level, pos) -> false)));
+    public static final RegistryObject<MechanismBlocks.SealedGlass> SEALED_RED_GLASS = BLOCKS.register("sealed_red_glass", () -> new MechanismBlocks.SealedGlass(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.COLOR_RED).strength(-1.0F, 3600000.0F).sound(SoundType.GLASS).noOcclusion()
+            .isValidSpawn((state, level, pos, entity) -> false)
+            .isRedstoneConductor((state, level, pos) -> false)
+            .isSuffocating((state, level, pos) -> false)
+            .isViewBlocking((state, level, pos) -> false)));
+    public static final RegistryObject<MechanismBlocks.WeightSocket> WEIGHT_SOCKET = BLOCKS.register("weight_socket", () -> new MechanismBlocks.WeightSocket(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.STONE).strength(-1.0F, 3600000.0F).sound(SoundType.STONE)
+            .lightLevel(state -> state.getValue(MechanismBlocks.WeightSocket.ACTIVE) ? 10 : 2)));
+    public static final RegistryObject<DungeonIronDoorBlock> DUNGEON_IRON_DOOR = BLOCKS.register("dungeon_iron_door", () -> new DungeonIronDoorBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.METAL).strength(-1.0F, 3600000.0F).sound(SoundType.METAL).noOcclusion()));
+    public static final RegistryObject<PuzzleMechanismBlocks.PuzzleGate> PUZZLE_GATE = BLOCKS.register("puzzle_gate", () -> new PuzzleMechanismBlocks.PuzzleGate(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.METAL).strength(-1.0F, 3600000.0F).sound(SoundType.METAL).noOcclusion()
+            .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)
+            .isSuffocating((state, level, pos) -> false)
+            .isViewBlocking((state, level, pos) -> false)));
+    public static final RegistryObject<PuzzleMechanismBlocks.CrystalSwitch> CRYSTAL_SWITCH = BLOCKS.register("crystal_switch", () -> new PuzzleMechanismBlocks.CrystalSwitch(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.DIAMOND).strength(-1.0F, 3600000.0F).sound(SoundType.AMETHYST).noOcclusion()
+            .lightLevel(state -> state.getValue(PuzzleMechanismBlocks.CrystalSwitch.ACTIVE) ? 12 : 7)));
+    public static final RegistryObject<PuzzleMechanismBlocks.AncientCrest> ANCIENT_CREST = BLOCKS.register("ancient_crest", () -> new PuzzleMechanismBlocks.AncientCrest(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.STONE).strength(-1.0F, 3600000.0F).sound(SoundType.STONE)
+            .lightLevel(state -> state.getValue(PuzzleMechanismBlocks.AncientCrest.ACTIVE) ? 11 : 4)));
+    public static final RegistryObject<PuzzleMechanismBlocks.PuzzleController> PUZZLE_CONTROLLER = BLOCKS.register("puzzle_controller", () -> new PuzzleMechanismBlocks.PuzzleController(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.STONE).strength(-1.0F, 3600000.0F).sound(SoundType.STONE)));
+    public static final RegistryObject<ReturnCircleBlock> RETURN_CIRCLE = BLOCKS.register("return_circle", ReturnCircleBlock::new);
+    // Structural walls, with no block items or harvestable gold.
+    public static final RegistryObject<Block> BLUE_CISTERN_WALL = BLOCKS.register("blue_cistern_wall", () -> new Block(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.COLOR_BLUE).strength(-1, 3600000).sound(SoundType.STONE).pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
+    public static final RegistryObject<Block> GOLD_CISTERN_WALL = BLOCKS.register("gold_cistern_wall", () -> new Block(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.GOLD).strength(-1, 3600000).sound(SoundType.METAL).pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
+    public static final RegistryObject<MechanismBlocks.SecretStone> SECRET_STONE_WARPED_PLANKS = secretStone("secret_stone_warped_planks", MechanismBlocks.SecretVariant.WARPED_PLANKS);
+    public static final RegistryObject<MechanismBlocks.SecretStone> SECRET_STONE_WARPED_STEM = secretStone("secret_stone_warped_stem", MechanismBlocks.SecretVariant.WARPED_STEM);
+    public static final RegistryObject<MechanismBlocks.SecretStone> SECRET_STONE_WARPED_WART_BLOCK = secretStone("secret_stone_warped_wart_block", MechanismBlocks.SecretVariant.WARPED_WART_BLOCK);
+    public static final RegistryObject<MechanismBlocks.SecretStone> SECRET_STONE_WARPED_NYLIUM = secretStone("secret_stone_warped_nylium", MechanismBlocks.SecretVariant.WARPED_NYLIUM);
     public static final RegistryObject<Item> SECRET_STONE_PURPUR_BLOCK_ITEM = blockItem("secret_stone_purpur_block", SECRET_STONE_PURPUR_BLOCK);
     public static final RegistryObject<Item> SECRET_STONE_END_STONE_BRICKS_ITEM = blockItem("secret_stone_end_stone_bricks", SECRET_STONE_END_STONE_BRICKS);
+    public static final RegistryObject<Item> SEALED_GLASS_ITEM = blockItem("sealed_glass", SEALED_GLASS);
+    public static final RegistryObject<Item> SEALED_RED_GLASS_ITEM = blockItem("sealed_red_glass", SEALED_RED_GLASS);
+    public static final RegistryObject<Item> WEIGHT_SOCKET_ITEM = blockItem("weight_socket", WEIGHT_SOCKET);
+    public static final RegistryObject<Item> DUNGEON_IRON_DOOR_ITEM = blockItem("dungeon_iron_door", DUNGEON_IRON_DOOR);
+    public static final RegistryObject<Item> PUZZLE_GATE_ITEM = blockItem("puzzle_gate", PUZZLE_GATE);
+    public static final RegistryObject<Item> CRYSTAL_SWITCH_ITEM = blockItem("crystal_switch", CRYSTAL_SWITCH);
+    public static final RegistryObject<Item> ANCIENT_CREST_ITEM = blockItem("ancient_crest", ANCIENT_CREST);
+    public static final RegistryObject<Item> PUZZLE_CONTROLLER_ITEM = blockItem("puzzle_controller", PUZZLE_CONTROLLER);
+    public static final RegistryObject<Item> RETURN_CIRCLE_ITEM = blockItem("return_circle", RETURN_CIRCLE);
+    public static final RegistryObject<Item> SECRET_STONE_WARPED_PLANKS_ITEM = blockItem("secret_stone_warped_planks", SECRET_STONE_WARPED_PLANKS);
+    public static final RegistryObject<Item> SECRET_STONE_WARPED_STEM_ITEM = blockItem("secret_stone_warped_stem", SECRET_STONE_WARPED_STEM);
+    public static final RegistryObject<Item> SECRET_STONE_WARPED_WART_BLOCK_ITEM = blockItem("secret_stone_warped_wart_block", SECRET_STONE_WARPED_WART_BLOCK);
+    public static final RegistryObject<Item> SECRET_STONE_WARPED_NYLIUM_ITEM = blockItem("secret_stone_warped_nylium", SECRET_STONE_WARPED_NYLIUM);
     public static final List<RegistryObject<MechanismBlocks.SecretStone>> SECRET_STONES = List.of(
             SECRET_STONE_STONE, SECRET_STONE_SANDSTONE, SECRET_STONE_NETHER_BRICKS, SECRET_STONE_STONE_BRICKS,
             SECRET_STONE_MOSSY_COBBLESTONE, SECRET_STONE_ICE, SECRET_STONE_COBBLESTONE, SECRET_STONE_END_STONE, SECRET_STONE_NETHER_WART_BLOCK,
-            SECRET_STONE_PURPUR_BLOCK, SECRET_STONE_END_STONE_BRICKS);
+            SECRET_STONE_PURPUR_BLOCK, SECRET_STONE_END_STONE_BRICKS,
+            SECRET_STONE_WARPED_PLANKS, SECRET_STONE_WARPED_STEM, SECRET_STONE_WARPED_WART_BLOCK, SECRET_STONE_WARPED_NYLIUM);
     public static final List<RegistryObject<WarpStoneBlock>> WARP_STONES = List.of(
             WARP_STONE_BOLERO, WARP_STONE_MINUET, WARP_STONE_PRELUDE, WARP_STONE_OATH,
             WARP_STONE_NOCTURNE, WARP_STONE_REQUIEM, WARP_STONE_SERENADE);
@@ -313,14 +373,20 @@ public final class ZSSRegistries {
     public static final RegistryObject<BlockEntityType<StageNineBlockEntities.SacredFlame>> SACRED_FLAME_BLOCK_ENTITY = BLOCK_ENTITY_TYPES.register("sacred_flame",
             () -> BlockEntityType.Builder.of(StageNineBlockEntities.SacredFlame::new,
                     SACRED_FLAME_DIN.get(), SACRED_FLAME_FARORE.get(), SACRED_FLAME_NAYRU.get()).build(null));
+    public static final RegistryObject<BlockEntityType<ReturnCircleBlock.Destination>> RETURN_CIRCLE_BLOCK_ENTITY = BLOCK_ENTITY_TYPES.register("return_circle",
+            () -> BlockEntityType.Builder.of(ReturnCircleBlock.Destination::new, RETURN_CIRCLE.get()).build(null));
+    public static final RegistryObject<BlockEntityType<PuzzleControllerBlockEntity>> PUZZLE_CONTROLLER_BLOCK_ENTITY = BLOCK_ENTITY_TYPES.register("puzzle_controller",
+            () -> BlockEntityType.Builder.of(PuzzleControllerBlockEntity::new, PUZZLE_CONTROLLER.get()).build(null));
     public static final RegistryObject<MenuType<PedestalMenu>> PEDESTAL_MENU = MENU_TYPES.register("pedestal", () -> IForgeMenuType.create(PedestalMenu::new));
     public static final RegistryObject<MobEffect> STUN = MOB_EFFECTS.register("stun", StunEffect::new);
     public static final RegistryObject<Attribute> MAX_MAGIC = ATTRIBUTES.register("max_magic",
             () -> new RangedAttribute("attribute.name.zeldaswordskills_remastered.max_magic", 100.0D, 0.0D, 1000.0D).setSyncable(true));
     public static final RegistryObject<EntityType<ThrownRock>> ROCK = ENTITY_TYPES.register("rock", () -> EntityType.Builder.<ThrownRock>of(ThrownRock::new, MobCategory.MISC)
             .sized(0.25F, 0.25F).clientTrackingRange(4).updateInterval(10).build("rock"));
+    public static final RegistryObject<EntityType<ThrownJar>> THROWN_JAR = ENTITY_TYPES.register("thrown_jar", () -> EntityType.Builder.<ThrownJar>of(ThrownJar::new, MobCategory.MISC)
+            .sized(0.4F, 0.6F).clientTrackingRange(8).updateInterval(1).build("thrown_jar"));
     public static final RegistryObject<EntityType<SwordBeam>> SWORD_BEAM = ENTITY_TYPES.register("sword_beam", () -> EntityType.Builder.<SwordBeam>of(SwordBeam::new, MobCategory.MISC)
-            .sized(0.5F, 0.5F).clientTrackingRange(8).updateInterval(1).build("sword_beam"));
+            .sized(SwordBeam.HITBOX_WIDTH, SwordBeam.HITBOX_HEIGHT).clientTrackingRange(8).updateInterval(1).build("sword_beam"));
     public static final RegistryObject<EntityType<ThrownBomb>> BOMB = ENTITY_TYPES.register("bomb", () -> EntityType.Builder.<ThrownBomb>of(ThrownBomb::new, MobCategory.MISC)
             .sized(0.35F, 0.35F).clientTrackingRange(8).updateInterval(1).build("bomb"));
     public static final RegistryObject<EntityType<ToolProjectile>> BOOMERANG = toolProjectile("boomerang", ToolProjectile.Mode.BOOMERANG, 0.35F);
@@ -411,7 +477,9 @@ public final class ZSSRegistries {
             OCTOROK, OCTOROK_BOMB, SKULLTULA, SKULLTULA_GOLD, WIZZROBE, WIZZROBE_ICE,
             WIZZROBE_LIGHTNING, WIZZROBE_WIND, DARKNUT_BOSS, WIZZROBE_GRAND, FIRE_BOSS, FOREST_BOSS, WATER_BOSS);
     public static final RegistryObject<SimpleParticleType> CYCLONE = PARTICLE_TYPES.register("cyclone", () -> new SimpleParticleType(false));
+    public static final RegistryObject<SimpleParticleType> DEKU_GUST = PARTICLE_TYPES.register("deku_gust", () -> new SimpleParticleType(false));
     public static final RegistryObject<SimpleParticleType> RECOVERY_SMOKE = PARTICLE_TYPES.register("recovery_smoke", () -> new SimpleParticleType(false));
+    public static final RegistryObject<SimpleParticleType> HOVER_FOOTPRINT = PARTICLE_TYPES.register("hover_footprint", () -> new SimpleParticleType(false));
     public static final RegistryObject<RecipeSerializer<ThrowingRockRecipe>> THROWING_ROCK_RECIPE = RECIPE_SERIALIZERS.register("throwing_rock",
             () -> new SimpleCraftingRecipeSerializer<>(ThrowingRockRecipe::new));
     public static final RegistryObject<RecipeSerializer<HeartPieceRecipe>> HEART_PIECE_RECIPE = RECIPE_SERIALIZERS.register("heart_piece",
@@ -454,6 +522,7 @@ public final class ZSSRegistries {
     public static final RegistryObject<SoundEvent> MAGIC_FIRE = sound("magic_fire");
     public static final RegistryObject<SoundEvent> MAGIC_ICE = sound("magic_ice");
     public static final RegistryObject<SoundEvent> WHIP_SOUND = sound("whip");
+    public static final RegistryObject<SoundEvent> WHOOSH = sound("whoosh");
     public static final RegistryObject<SoundEvent> WHIRLWIND = sound("whirlwind");
     public static final RegistryObject<SoundEvent> NAVI_VOICE = sound("navi_voice");
     public static final RegistryObject<SoundEvent> NAVI_FLOAT = sound("navi_float");
@@ -478,7 +547,7 @@ public final class ZSSRegistries {
             "quake_medallion", "fire_rod", "ice_rod", "tornado_rod", "whip", "magic_whip", "bomb_flower_seed", "held_block", "throwing_rock");
     public static final List<RegistryObject<Item>> COMBAT_ITEMS = category(true,
             "hero_tunic_helmet", "hero_tunic_chestplate", "hero_tunic_leggings", "hero_tunic_boots", "goron_tunic_helmet", "goron_tunic_chestplate",
-            "goron_tunic_leggings", "zora_tunic_helmet", "zora_tunic_chestplate", "zora_tunic_leggings", "zora_tunic_boots", "heavy_boots",
+            "goron_tunic_leggings", "goron_tunic_boots", "zora_tunic_helmet", "zora_tunic_chestplate", "zora_tunic_leggings", "zora_tunic_boots", "heavy_boots",
             "hover_boots", "pegasus_boots", "rubber_boots", "deku_shield", "hylian_shield", "mirror_shield", "broken_sword", "kokiri_sword",
             "ordon_sword", "giant_sword", "biggoron_sword", "master_sword", "tempered_sword", "golden_sword", "true_master_sword", "darknut_sword",
             "wooden_hammer", "skull_hammer", "megaton_hammer", "boomerang", "magic_boomerang", "hero_bow", "bomb_arrow", "fire_bomb_arrow",
@@ -488,7 +557,7 @@ public final class ZSSRegistries {
             "skull_mask", "spooky_mask", "stone_mask", "mask_of_truth", "deku_mask", "goron_mask", "zora_mask", "fierce_deity_mask", "majora_mask");
     public static final List<RegistryObject<Item>> TREASURE_ITEMS = category(false,
             "pendant_wisdom", "pendant_courage", "pendant_power", "master_ore", "chu_jelly_green", "chu_jelly_red", "chu_jelly_blue", "chu_jelly_yellow",
-            "skulltula_token", "links_house", "fairy_ocarina", "ocarina_of_time", "goddess_harp", "book_of_mudora", "power_piece", "small_heart",
+            "skulltula_token", "links_house", "fairy_ocarina", "ocarina_of_time", "goddess_harp", "book_of_mudora", "small_heart",
             "claim_check", "cojiro", "evil_crystal", "eye_drops", "eyeball_frog", "goron_sword", "jelly_blob", "monster_claw", "odd_mushroom",
             "odd_potion", "poacher_saw", "pocket_egg", "prescription", "tentacle", "zeldas_letter", "knights_crest");
     public static final List<RegistryObject<Item>> BLOCK_ITEMS = List.of(
@@ -506,7 +575,11 @@ public final class ZSSRegistries {
             WARP_STONE_BOLERO_ITEM, WARP_STONE_MINUET_ITEM, WARP_STONE_PRELUDE_ITEM, WARP_STONE_OATH_ITEM,
             WARP_STONE_NOCTURNE_ITEM, WARP_STONE_REQUIEM_ITEM, WARP_STONE_SERENADE_ITEM,
             ANCIENT_TABLET_BOMBOS_ITEM, ANCIENT_TABLET_ETHER_ITEM, ANCIENT_TABLET_QUAKE_ITEM,
-            SECRET_STONE_PURPUR_BLOCK_ITEM, SECRET_STONE_END_STONE_BRICKS_ITEM);
+            SECRET_STONE_PURPUR_BLOCK_ITEM, SECRET_STONE_END_STONE_BRICKS_ITEM,
+            SECRET_STONE_WARPED_PLANKS_ITEM, SECRET_STONE_WARPED_STEM_ITEM, SECRET_STONE_WARPED_WART_BLOCK_ITEM, SECRET_STONE_WARPED_NYLIUM_ITEM,
+            SEALED_GLASS_ITEM, SEALED_RED_GLASS_ITEM, WEIGHT_SOCKET_ITEM,
+            DUNGEON_IRON_DOOR_ITEM, PUZZLE_GATE_ITEM, CRYSTAL_SWITCH_ITEM, ANCIENT_CREST_ITEM, PUZZLE_CONTROLLER_ITEM,
+            RETURN_CIRCLE_ITEM);
     public static final List<RegistryObject<Item>> SPAWN_EGG_ITEMS = List.of(
             DARKNUT_SPAWN_EGG, DARKNUT_MIGHTY_SPAWN_EGG, FAIRY_SPAWN_EGG, NAVI_SPAWN_EGG,
             CHU_SPAWN_EGG, CHU_GREEN_SPAWN_EGG, CHU_BLUE_SPAWN_EGG, CHU_YELLOW_SPAWN_EGG,
@@ -622,8 +695,20 @@ public final class ZSSRegistries {
         item("heart_piece", () -> new ProgressionItem(ProgressionItem.Kind.HEART_PIECE, new Item.Properties()));
         item("skill_wiper", () -> new ProgressionItem(ProgressionItem.Kind.SKILL_WIPER, new Item.Properties().stacksTo(1)));
         item("big_key", () -> new BigKeyItem(new Item.Properties().stacksTo(1)));
-        item("small_key", () -> new Item(new Item.Properties()));
-        item("skeleton_key", () -> new Item(new Item.Properties().stacksTo(1)));
+        item("small_key", () -> new Item(new Item.Properties()) {
+            @Override public boolean doesSneakBypassUse(ItemStack stack, net.minecraft.world.level.LevelReader level,
+                                                        net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
+                var block = level.getBlockState(pos).getBlock();
+                return block instanceof LockedChestBlock || block instanceof LockedDoorBlock || block instanceof DungeonIronDoorBlock;
+            }
+        });
+        item("skeleton_key", () -> new Item(new Item.Properties().stacksTo(1)) {
+            @Override public boolean doesSneakBypassUse(ItemStack stack, net.minecraft.world.level.LevelReader level,
+                                                        net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
+                var block = level.getBlockState(pos).getBlock();
+                return block instanceof LockedChestBlock || block instanceof LockedDoorBlock || block instanceof DungeonIronDoorBlock;
+            }
+        });
 
         item("hookshot", () -> new StageNineToolItem(StageNineToolItem.Kind.HOOKSHOT, 1, new Item.Properties().stacksTo(1)));
         tool("stoneshot", StageNineToolItem.Kind.HOOKSHOT, 2);
@@ -662,9 +747,9 @@ public final class ZSSRegistries {
         item("bomb_flower_seed", () -> new BombFlowerSeedItem(new Item.Properties()));
         item("held_block", () -> new LiftItems.HeldBlock(new Item.Properties().stacksTo(1)));
 
-        armorSet("hero_tunic", EquipmentItem.Gear.HERO, ArmorMaterials.LEATHER, true);
-        armorSet("goron_tunic", EquipmentItem.Gear.GORON, ArmorMaterials.IRON, false);
-        armorSet("zora_tunic", EquipmentItem.Gear.ZORA, ArmorMaterials.CHAIN, true);
+        armorSet("hero_tunic", EquipmentItem.Gear.HERO, ArmorMaterials.LEATHER);
+        armorSet("goron_tunic", EquipmentItem.Gear.GORON, ArmorMaterials.IRON);
+        armorSet("zora_tunic", EquipmentItem.Gear.ZORA, ArmorMaterials.CHAIN);
         boots("heavy_boots", EquipmentItem.Gear.HEAVY_BOOTS, ArmorMaterials.IRON);
         boots("hover_boots", EquipmentItem.Gear.HOVER_BOOTS, ArmorMaterials.GOLD);
         boots("pegasus_boots", EquipmentItem.Gear.PEGASUS_BOOTS, ArmorMaterials.LEATHER);
@@ -692,7 +777,6 @@ public final class ZSSRegistries {
         }
         item("skulltula_token", () -> new ProgressionItem(ProgressionItem.Kind.SKULLTULA_TOKEN, new Item.Properties()));
         item("links_house", () -> new SpecialItems.LinksHouse(new Item.Properties().stacksTo(1)));
-        item("power_piece", () -> new ProgressionItem(ProgressionItem.Kind.POWER_PIECE, new Item.Properties()));
         item("small_heart", () -> new ProgressionItem(ProgressionItem.Kind.SMALL_HEART, new Item.Properties()));
         return true;
     }
@@ -705,11 +789,11 @@ public final class ZSSRegistries {
     private static void boots(String path, EquipmentItem.Gear gear, net.minecraft.world.item.ArmorMaterial material) {
         item(path, () -> new EquipmentItem(material, ArmorItem.Type.BOOTS, gear, new Item.Properties()));
     }
-    private static void armorSet(String prefix, EquipmentItem.Gear gear, net.minecraft.world.item.ArmorMaterial material, boolean boots) {
+    private static void armorSet(String prefix, EquipmentItem.Gear gear, net.minecraft.world.item.ArmorMaterial material) {
         item(prefix + "_helmet", () -> new EquipmentItem(material, ArmorItem.Type.HELMET, gear, new Item.Properties()));
         item(prefix + "_chestplate", () -> new EquipmentItem(material, ArmorItem.Type.CHESTPLATE, gear, new Item.Properties()));
         item(prefix + "_leggings", () -> new EquipmentItem(material, ArmorItem.Type.LEGGINGS, gear, new Item.Properties()));
-        if (boots) item(prefix + "_boots", () -> new EquipmentItem(material, ArmorItem.Type.BOOTS, gear, new Item.Properties()));
+        boots(prefix + "_boots", gear, material);
     }
 
     private static RegistryObject<EntityType<QuestNpc>> questNpc(String path, QuestNpc.Role role) {
@@ -764,7 +848,14 @@ public final class ZSSRegistries {
 
     private static List<RegistryObject<Item>> category(boolean singleStack, String... paths) {
         return Arrays.stream(paths).map(path -> ITEM_BY_ID.computeIfAbsent(path, id -> ITEMS.register(id,
-                () -> new Item(singleStack ? new Item.Properties().stacksTo(1) : new Item.Properties())))).toList();
+                () -> id.equals("book_of_mudora")
+                        ? new Item(singleStack ? new Item.Properties().stacksTo(1) : new Item.Properties()) {
+                            @Override public boolean doesSneakBypassUse(ItemStack stack, net.minecraft.world.level.LevelReader level,
+                                                                        net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
+                                return level.getBlockState(pos).getBlock() instanceof InscriptionBlock;
+                            }
+                        }
+                        : new Item(singleStack ? new Item.Properties().stacksTo(1) : new Item.Properties())))).toList();
     }
 
     private static RegistryObject<CreativeModeTab> tab(String path, String iconPath, List<RegistryObject<Item>> contents) {

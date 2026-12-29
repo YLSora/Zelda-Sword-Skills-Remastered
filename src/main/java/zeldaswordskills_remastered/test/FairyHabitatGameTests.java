@@ -24,7 +24,10 @@ import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.data.DungeonLootTables;
 import zeldaswordskills_remastered.entity.FairyCreature;
 import zeldaswordskills_remastered.progression.AcquisitionService;
+import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
+import zeldaswordskills_remastered.song.SongCatalog;
+import zeldaswordskills_remastered.song.SongService;
 import zeldaswordskills_remastered.world.ZSSWorldData;
 
 import java.util.ArrayList;
@@ -33,6 +36,56 @@ import java.util.UUID;
 @GameTestHolder(ZeldaSwordSkills_Remastered.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class FairyHabitatGameTests {
+    @GameTest(template="zssgametests.dungeon_empty", templateNamespace="minecraft", batch="zssGossipFairy")
+    public static void gossipStonesShareOneSevenDayCooldown(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(8, 2, 8));
+        var area = new AABB(pos).inflate(4);
+        var first = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "[Gossip_A]"));
+        var second = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "[Gossip_B]"));
+        first.setPos(Vec3.atBottomCenterOf(pos.south()));
+        second.setPos(Vec3.atBottomCenterOf(pos.east().south()));
+        var storms = SongCatalog.get(ZSSContentIds.STORMS).orElseThrow();
+        var lullaby = SongCatalog.get(ZSSContentIds.LULLABY).orElseThrow();
+        var data = ZSSWorldData.get(level);
+        long originalTime = level.getDayTime();
+        long originalCooldown = data.gossipFairyCooldownUntil();
+        try {
+            level.setDayTime(18000L);
+            level.updateSkyBrightness();
+            data.setGossipFairyCooldownUntil(0);
+            level.setBlockAndUpdate(pos, ZSSRegistries.GOSSIP_STONE.get().defaultBlockState());
+            level.setBlockAndUpdate(pos.east(), ZSSRegistries.GOSSIP_STONE.get().defaultBlockState());
+            helper.assertTrue(SongService.notifyListeners(first, storms, 5, 2) == 1
+                            && level.getEntities(ZSSRegistries.FAIRY.get(), area, fairy -> true).size() == 1,
+                    "One performance at two stones should summon exactly one fairy");
+            long now = level.getGameTime();
+            long deadline = now + 168000L;
+            var nether = level.getServer().getLevel(Level.NETHER);
+            helper.assertTrue(ZSSWorldData.get(nether).gossipFairyCooldownUntil() == deadline
+                            && ZSSWorldData.load(data.save(new CompoundTag())).gossipFairyCooldownUntil() == deadline,
+                    "The seven-day deadline must survive reload and be shared across dimensions");
+            level.removeBlock(pos, false);
+            level.removeBlock(pos.east(), false);
+            level.setBlockAndUpdate(pos.east(), ZSSRegistries.GOSSIP_STONE.get().defaultBlockState());
+            level.setDayTime(level.getDayTime() + 168000L);
+            helper.assertTrue(SongService.notifyListeners(second, lullaby, 5, 2) == 0
+                            && data.gossipFairyCooldownUntil() == deadline,
+                    "Changing the player, stone, song or time of day bypassed or extended the cooldown");
+            data.setGossipFairyCooldownUntil(now + 1);
+            helper.assertTrue(SongService.notifyListeners(second, lullaby, 5, 2) == 0, "Cooldown ended early");
+            data.setGossipFairyCooldownUntil(now);
+            helper.assertTrue(SongService.notifyListeners(second, lullaby, 5, 2) == 1
+                            && data.gossipFairyCooldownUntil() == deadline, "Expired cooldown did not restart");
+        } finally {
+            level.getEntities(ZSSRegistries.FAIRY.get(), area, fairy -> true).forEach(net.minecraft.world.entity.Entity::discard);
+            data.setGossipFairyCooldownUntil(originalCooldown);
+            level.setDayTime(originalTime);
+            level.updateSkyBrightness();
+        }
+        helper.succeed();
+    }
+
     @GameTest(template="zssgametests.dungeon_empty", templateNamespace="minecraft", batch="zssHabitat", timeoutTicks=200)
     public static void poolRefillAndDiscovery(GameTestHelper helper) {
         verifyHabitat(helper, helper.getLevel(), helper.absolutePos(new BlockPos(16, 1, 16)));

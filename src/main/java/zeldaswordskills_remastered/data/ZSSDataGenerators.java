@@ -111,6 +111,7 @@ public final class ZSSDataGenerators {
             basicItem(ZSSRegistries.PENDANT_COURAGE.get());
             basicItem(ZSSRegistries.THROWING_ROCK.get());
             basicItem(ZSSRegistries.getItem("goddess_harp"));
+            basicItem(ZSSRegistries.DUNGEON_IRON_DOOR_ITEM.get());
             ITEM_MODEL_ALIASES.forEach((item, model) -> withExistingParent(item, modLoc("item/" + model)));
             skillOrb();
             getBuilder("big_key").parent(existing("key_small"))
@@ -154,9 +155,9 @@ public final class ZSSDataGenerators {
     private static final class BlockStates extends BlockStateProvider {
         private static final Set<String> MANUAL_ITEM_MODELS = Set.of(
                 "ancient_tablet_bombos", "ancient_tablet_ether", "ancient_tablet_quake", "beam_wooden",
-                "bomb_flower", "ceramic_jar", "chest_invisible", "chest_locked", "door_locked", "gossip_stone",
+                "bomb_flower", "ceramic_jar", "chest_invisible", "chest_locked", "door_locked", "dungeon_iron_door", "gossip_stone",
                 "hook_target", "hook_target_all", "inscription", "lever_giant", "peg_rusty", "peg_wooden",
-                "quake_stone_mossy", "royal_block", "time_block",
+                "quake_stone_mossy", "royal_block", "time_block", "return_circle",
                 "door_boss_desert", "door_boss_earth", "door_boss_fire", "door_boss_forest", "door_boss_ice", "door_boss_water", "door_boss_end",
                 "sacred_flame_din", "sacred_flame_farore", "sacred_flame_nayru",
                 "warp_stone_bolero", "warp_stone_minuet", "warp_stone_prelude", "warp_stone_oath", "warp_stone_nocturne", "warp_stone_requiem", "warp_stone_serenade");
@@ -208,6 +209,9 @@ public final class ZSSDataGenerators {
             stateIgnored(ZSSRegistries.DUNGEON_STONE_STONE, models().cubeAll("dungeon_stone_stone", mcLoc("block/polished_andesite")));
             stateIgnored(ZSSRegistries.DUNGEON_STONE_SANDSTONE, models().cubeAll("dungeon_stone_sandstone", mcLoc("block/sandstone")));
             simpleExisting(ZSSRegistries.GOSSIP_STONE, "gossip_stone");
+            simpleExisting(ZSSRegistries.RETURN_CIRCLE, "return_circle");
+            simpleBlock(ZSSRegistries.BLUE_CISTERN_WALL.get(), models().getExistingFile(mcLoc("block/blue_concrete")));
+            simpleBlock(ZSSRegistries.GOLD_CISTERN_WALL.get(), models().getExistingFile(mcLoc("block/gold_block")));
             simpleExisting(ZSSRegistries.LIGHT_BLOCK, "barrier_light");
             simpleExisting(ZSSRegistries.HEAVY_BLOCK, "barrier_heavy");
             // The orientable model's red front is NORTH, not UP like the other directional models.
@@ -228,16 +232,65 @@ public final class ZSSDataGenerators {
 
             peg(ZSSRegistries.PEG_WOODEN, "peg_wooden");
             peg(ZSSRegistries.PEG_RUSTY, "peg_rusty");
-            simpleExisting(ZSSRegistries.QUAKE_STONE, "quake_stone_cobble");
             simpleExisting(ZSSRegistries.QUAKE_STONE_MOSSY, "quake_stone_mossy");
 
             ZSSRegistries.SACRED_FLAMES.forEach(this::sacredFlame);
             ZSSRegistries.SECRET_STONES.forEach(this::secretStone);
+            var quakeStone = ZSSRegistries.QUAKE_STONE.get();
+            getVariantBuilder(quakeStone).forAllStatesExcept(state -> ConfiguredModel.builder()
+                    .modelFile(existing(state.getValue(MechanismBlocks.QuakeStone.NETHER_BRICKS)
+                            ? "secret_stone_nether_bricks_cracked" : "quake_stone_cobble")).build(),
+                    MechanismBlocks.QuakeStone.MEDALLION_ONLY);
+            stageNineBlockItem(quakeStone, existing("quake_stone_cobble"));
             timeBlock(ZSSRegistries.TIME_BLOCK, "time_block");
             timeBlock(ZSSRegistries.ROYAL_BLOCK, "royal_block");
             ZSSRegistries.WARP_STONES.forEach(block -> stateIgnored(block, existing("warp_stone")));
             ancientTablet(ZSSRegistries.ANCIENT_TABLET_BOMBOS);
             ancientTablet(ZSSRegistries.ANCIENT_TABLET_ETHER);
+            ModelFile sealedGlass = models().cubeAll("sealed_glass", mcLoc("block/light_blue_stained_glass")).renderType("translucent");
+            simpleBlock(ZSSRegistries.SEALED_GLASS.get(), sealedGlass);
+            stageNineBlockItem(ZSSRegistries.SEALED_GLASS.get(), sealedGlass);
+            ModelFile sealedRedGlass = models().cubeAll("sealed_red_glass", mcLoc("block/red_stained_glass")).renderType("translucent");
+            simpleBlock(ZSSRegistries.SEALED_RED_GLASS.get(), sealedRedGlass);
+            stageNineBlockItem(ZSSRegistries.SEALED_RED_GLASS.get(), sealedRedGlass);
+            ModelFile socketOff = models().cubeBottomTop("weight_socket_off",
+                    modLoc("block/weight_socket_side_off"), modLoc("block/weight_socket_bottom"), modLoc("block/weight_socket_top_off"));
+            ModelFile socketOn = models().cubeBottomTop("weight_socket_on",
+                    modLoc("block/weight_socket_side_on"), modLoc("block/weight_socket_bottom"), modLoc("block/weight_socket_top_on"));
+            getVariantBuilder(ZSSRegistries.WEIGHT_SOCKET.get()).forAllStates(state -> ConfiguredModel.builder()
+                    .modelFile(state.getValue(MechanismBlocks.WeightSocket.ACTIVE) ? socketOn : socketOff)
+                    .rotationX(xRotation(state.getValue(MechanismBlocks.WeightSocket.FACING)))
+                    .rotationY(yRotation(state.getValue(MechanismBlocks.WeightSocket.FACING))).build());
+            stageNineBlockItem(ZSSRegistries.WEIGHT_SOCKET.get(), socketOff);
+            dungeonIronDoor();
+            ModelFile gateClosed = models().cubeAll("puzzle_gate", modLoc("block/puzzle_gate")).renderType("cutout");
+            ModelFile ash = models().cubeAll("settled_ash", mcLoc("block/light_gray_concrete_powder"));
+            getVariantBuilder(ZSSRegistries.PUZZLE_GATE.get()).forAllStates(state -> ConfiguredModel.builder()
+                    .modelFile(state.getValue(PuzzleMechanismBlocks.PuzzleGate.OPEN) ? existing("empty")
+                            : state.getValue(PuzzleMechanismBlocks.PuzzleGate.ASH) ? ash : gateClosed).build());
+            stageNineBlockItem(ZSSRegistries.PUZZLE_GATE.get(), gateClosed);
+            ModelFile crystalOff = crystalSwitchModel("crystal_switch_off", modLoc("block/crystal_switch_off"));
+            ModelFile crystalOn = crystalSwitchModel("crystal_switch_on", modLoc("block/crystal_switch_on"));
+            getVariantBuilder(ZSSRegistries.CRYSTAL_SWITCH.get()).forAllStatesExcept(state -> ConfiguredModel.builder()
+                    .modelFile(state.getValue(PuzzleMechanismBlocks.CrystalSwitch.ACTIVE) ? crystalOn : crystalOff).build(),
+                    PuzzleMechanismBlocks.CrystalSwitch.BOMB_ONLY, PuzzleMechanismBlocks.CrystalSwitch.RAISED,
+                    PuzzleMechanismBlocks.CrystalSwitch.DIRECT_ONLY, PuzzleMechanismBlocks.CrystalSwitch.ANY_PROJECTILE);
+            stageNineBlockItem(ZSSRegistries.CRYSTAL_SWITCH.get(), crystalOff);
+            ModelFile crestSolarOff = models().cubeAll("ancient_crest_solar_off", modLoc("block/ancient_crest_solar_off"));
+            ModelFile crestSolarOn = models().cubeAll("ancient_crest_solar_on", modLoc("block/ancient_crest_solar_on"));
+            ModelFile crestHydroOff = models().cubeAll("ancient_crest_hydro_off", modLoc("block/ancient_crest_hydro_off"));
+            ModelFile crestHydroOn = models().cubeAll("ancient_crest_hydro_on", modLoc("block/ancient_crest_hydro_on"));
+            getVariantBuilder(ZSSRegistries.ANCIENT_CREST.get()).forAllStates(state -> {
+                boolean active = state.getValue(PuzzleMechanismBlocks.AncientCrest.ACTIVE);
+                ModelFile mf = state.getValue(PuzzleMechanismBlocks.AncientCrest.KIND) == PuzzleMechanismBlocks.CrestKind.HYDRO
+                        ? (active ? crestHydroOn : crestHydroOff)
+                        : (active ? crestSolarOn : crestSolarOff);
+                return ConfiguredModel.builder().modelFile(mf).build();
+            });
+            stageNineBlockItem(ZSSRegistries.ANCIENT_CREST.get(), crestSolarOn);
+            ModelFile controllerModel = models().cubeAll("puzzle_controller", modLoc("block/puzzle_controller"));
+            simpleBlock(ZSSRegistries.PUZZLE_CONTROLLER.get(), controllerModel);
+            stageNineBlockItem(ZSSRegistries.PUZZLE_CONTROLLER.get(), controllerModel);
             ancientTablet(ZSSRegistries.ANCIENT_TABLET_QUAKE);
         }
 
@@ -254,7 +307,9 @@ public final class ZSSDataGenerators {
         }
         private void orientedChest(RegistryObject<LockedChestBlock> block, boolean hidden) {
             getVariantBuilder(block.get()).forAllStates(state -> ConfiguredModel.builder()
-                    .modelFile(hidden && !state.getValue(LockedChestBlock.VISIBLE) ? existing("empty") : existing("chest_locked"))
+                    .modelFile(hidden && !state.getValue(LockedChestBlock.VISIBLE)
+                            ? existing("empty")
+                            : existing(state.getValue(LockedChestBlock.UNLOCKED) ? "chest_unlocked" : "chest_locked"))
                     .rotationY(horizontalRotation(state.getValue(LockedChestBlock.FACING))).build());
             stageNineBlockItem(block.get(), existing("chest_locked"));
         }
@@ -273,6 +328,33 @@ public final class ZSSDataGenerators {
                 return ConfiguredModel.builder().modelFile(model).rotationY(rotation).build();
             });
         }
+        private void dungeonIronDoor() {
+            getVariantBuilder(ZSSRegistries.DUNGEON_IRON_DOOR.get()).forAllStates(state -> {
+                String half = state.getValue(DungeonIronDoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER
+                        ? "bottom" : "top";
+                boolean unlocked = state.getValue(DungeonIronDoorBlock.UNLOCKED);
+                boolean open = state.getValue(DungeonIronDoorBlock.OPEN);
+                String suffix = unlocked ? "_unlocked" : "";
+                ModelFile model = models().withExistingParent("dungeon_iron_door_" + half + suffix + (open ? "_open" : ""),
+                                mcLoc("block/door_" + half + "_left" + (open ? "_open" : "")))
+                        .texture("bottom", modLoc("block/dungeon_iron_door_lower" + suffix))
+                        .texture("top", modLoc("block/dungeon_iron_door_upper" + suffix))
+                        .renderType("cutout");
+                int rotation = (horizontalRotation(state.getValue(DungeonIronDoorBlock.FACING)) + 270 + (open ? 90 : 0)) % 360;
+                return ConfiguredModel.builder().modelFile(model).rotationY(rotation).build();
+            });
+        }
+        private ModelFile crystalSwitchModel(String name, net.minecraft.resources.ResourceLocation crystalTex) {
+            return models().withExistingParent(name, mcLoc("block/block"))
+                    .texture("base", mcLoc("block/polished_deepslate"))
+                    .texture("crystal", crystalTex)
+                    .texture("particle", crystalTex)
+                    .renderType("cutout")
+                    .element().from(2, 0, 2).to(14, 4, 14)
+                    .allFaces((dir, face) -> face.texture("#base")).end()
+                    .element().from(4, 4, 4).to(12, 14, 12)
+                    .allFaces((dir, face) -> face.texture("#crystal")).end();
+        }
         private void sacredFlame(RegistryObject<SacredFlameBlock> block) {
             getVariantBuilder(block.get()).forAllStates(state -> ConfiguredModel.builder().modelFile(existing(
                     state.getValue(SacredFlameBlock.EXTINGUISHED) ? "sacred_flame_extinguished"
@@ -280,8 +362,11 @@ public final class ZSSDataGenerators {
             stageNineBlockItem(block.get(), existing("sacred_flame_" + block.get().flameType().getSerializedName()));
         }
         private void secretStone(RegistryObject<MechanismBlocks.SecretStone> block) {
-            ModelFile model = secretModel(block.get().variant());
-            simpleBlock(block.get(), model); stageNineBlockItem(block.get(), model);
+            ModelFile intact = secretModel(block.get().variant());
+            ModelFile cracked = secretCrackedModel(block.get().variant());
+            getVariantBuilder(block.get()).forAllStates(state -> ConfiguredModel.builder()
+                    .modelFile(state.getValue(MechanismBlocks.SecretStone.UNBREAKABLE) ? intact : cracked).build());
+            stageNineBlockItem(block.get(), cracked);
         }
         private void directional(RegistryObject<? extends Block> block, String modelName) {
             getVariantBuilder(block.get()).forAllStates(state -> {
@@ -292,24 +377,36 @@ public final class ZSSDataGenerators {
         }
         private void peg(RegistryObject<MechanismBlocks.Peg> block, String prefix) {
             getVariantBuilder(block.get()).forAllStates(state -> ConfiguredModel.builder()
-                    .modelFile(existing(prefix + state.getValue(MechanismBlocks.Peg.HITS))).build());
+                    .modelFile(existing(prefix + state.getValue(MechanismBlocks.Peg.HITS)))
+                    .rotationX(xRotation(state.getValue(MechanismBlocks.Peg.FACING)))
+                    .rotationY(yRotation(state.getValue(MechanismBlocks.Peg.FACING))).build());
             stageNineBlockItem(block.get(), existing(prefix + "0"));
         }
         private void timeBlock(RegistryObject<MechanismBlocks.TimeBlock> block, String modelName) {
-            getVariantBuilder(block.get()).forAllStates(state -> ConfiguredModel.builder()
-                    .modelFile(existing(state.getValue(MechanismBlocks.TimeBlock.ETHEREAL) ? "empty" : modelName)).build());
+            getVariantBuilder(block.get()).forAllStatesExcept(state -> ConfiguredModel.builder()
+                    .modelFile(existing(state.getValue(MechanismBlocks.TimeBlock.ETHEREAL) ? modelName + "_ethereal" : modelName)).build(),
+                    MechanismBlocks.TimeBlock.OCARINA_ONLY);
             stageNineBlockItem(block.get(), existing(modelName));
         }
+        private ModelFile secretCrackedModel(MechanismBlocks.SecretVariant variant) {
+            String name = "secret_stone_" + variant.getSerializedName() + "_cracked";
+            return switch (variant) {
+                case STONE_BRICKS -> models().cubeAll(name, mcLoc("block/cracked_stone_bricks"));
+                case NETHER_BRICKS -> models().cubeAll(name, mcLoc("block/cracked_nether_bricks"));
+                default -> models().withExistingParent(name, modLoc("block/secret_stone_cracked_base"))
+                        .texture("base", mcLoc("block/" + (variant == MechanismBlocks.SecretVariant.ICE
+                                ? "packed_ice" : variant.getSerializedName())));
+            };
+        }
         private ModelFile secretModel(MechanismBlocks.SecretVariant variant) {
-            return models().cubeAll("secret_stone_" + variant.getSerializedName(), switch (variant) {
-                case STONE -> mcLoc("block/stone"); case SANDSTONE -> mcLoc("block/sandstone");
-                case NETHER_BRICKS -> mcLoc("block/nether_bricks"); case STONE_BRICKS -> mcLoc("block/stone_bricks");
-                case MOSSY_COBBLESTONE -> mcLoc("block/mossy_cobblestone"); case ICE -> mcLoc("block/ice");
-                case COBBLESTONE -> mcLoc("block/cobblestone"); case END_STONE -> mcLoc("block/end_stone");
-                case NETHER_WART_BLOCK -> mcLoc("block/nether_wart_block");
-                case PURPUR_BLOCK -> mcLoc("block/purpur_block");
-                case END_STONE_BRICKS -> mcLoc("block/end_stone_bricks");
-            });
+            String name = "secret_stone_" + variant.getSerializedName();
+            if (variant == MechanismBlocks.SecretVariant.WARPED_STEM) {
+                return models().cubeColumn(name, mcLoc("block/warped_stem"), mcLoc("block/warped_stem_top"));
+            }
+            if (variant == MechanismBlocks.SecretVariant.WARPED_NYLIUM) {
+                return models().withExistingParent(name, mcLoc("block/warped_nylium"));
+            }
+            return models().cubeAll(name, mcLoc("block/" + variant.getSerializedName()));
         }
         private void ancientTablet(RegistryObject<MechanismBlocks.AncientTablet> block) {
             getVariantBuilder(block.get()).forAllStates(state -> ConfiguredModel.builder().modelFile(existing("ancient_tablet"))
@@ -338,6 +435,38 @@ public final class ZSSDataGenerators {
         }
 
         @Override
+        public void add(String key, String value) {
+            if (locale.equals("fr_fr") || locale.equals("pl_pl")) {
+                boolean french = locale.equals("fr_fr");
+                value = switch (key) {
+                    case "block.zeldaswordskills_remastered.secret_stone_warped_nylium" -> french
+                            ? "Pierre secrète en nylium biscornu"
+                            : "Tajemny kamień ze spaczonego nylium";
+                    case "block.zeldaswordskills_remastered.secret_stone_warped_planks" -> french
+                            ? "Pierre secrète en planches biscornues"
+                            : "Tajemny kamień ze spaczonych desek";
+                    case "block.zeldaswordskills_remastered.secret_stone_warped_stem" -> french
+                            ? "Pierre secrète en tige biscornue"
+                            : "Tajemny kamień ze spaczonego trzonu";
+                    case "block.zeldaswordskills_remastered.secret_stone_warped_wart_block" -> french
+                            ? "Pierre secrète en bloc de verrues biscornues"
+                            : "Tajemny kamień z bloku spaczonych brodawek";
+                    case "message.zeldaswordskills_remastered.chamber.hint.magma_ash" -> french
+                            ? "Joue le Chant du Temps à l’ocarina ici. La cendre forme des marches et découvre les motifs en se retirant."
+                            : "Zagraj tu Pieśń Czasu na okarynie. Popiół tworzy schody, a gdy opada, odsłania znaki.";
+                    case "message.zeldaswordskills_remastered.chamber.hint.magma_cooled" -> french
+                            ? "Un sifflement vient de l’autre atelier. La lave dans le mur s’est tue."
+                            : "Z drugiej kuźni dobiega syk. Lawa w ścianie ucichła.";
+                    case "message.zeldaswordskills_remastered.chamber.hint.magma_dial" -> french
+                            ? "Réunis les lueurs des deux murs par couleur. Chaque coup en cache une. Au fond, frappe encore pour tout rallumer."
+                            : "Zsumuj światła tych samych barw na obu ścianach. Każde uderzenie gasi jedno. Uderz ponownie do oporu, by je zapalić.";
+                    default -> value;
+                };
+            }
+            super.add(key, value);
+        }
+
+        @Override
         protected void addTranslations() {
             ZSSRegistries.allItems().stream().filter(item -> !ZSSRegistries.BLOCK_ITEMS.contains(item))
                     .filter(item -> !ZSSRegistries.MUSIC_DISC_ITEMS.contains(item))
@@ -354,6 +483,8 @@ public final class ZSSDataGenerators {
             add("attribute.name.zeldaswordskills_remastered.max_magic", "Maximum Magic");
             addElementalDamageTranslations(this, false);
             addGossipHints(this, false);
+            add("message.zeldaswordskills_remastered.secret_room.restricted", "Only special blocks and items can be used in a secret room.");
+            add("message.zeldaswordskills_remastered.return_circle", "Returning to the entrance in %s");
             add("container.zeldaswordskills_remastered.pedestal", "Master Sword Pedestal");
             add("message.zeldaswordskills_remastered.forest_sword_call", "An ancient sword spirit is calling to you...");
             add("container.zeldaswordskills_remastered.locked_chest", "Locked Chest");
@@ -399,6 +530,9 @@ public final class ZSSDataGenerators {
             add("key.zeldaswordskills_remastered.target", "Lock / Next Target");
             add("key.zeldaswordskills_remastered.clear_target", "Clear Target");
             add("key.zeldaswordskills_remastered.skill_book", "Sword Skill Book");
+            add("key.zeldaswordskills_remastered.magic_bar_layout", "Edit Magic Bar Layout");
+            addConfigScreenTranslations(this, false);
+            addPuzzleChamberTranslations(this, false);
             add("hud.zeldaswordskills_remastered.target", "Locked: %s");
             add("hud.zeldaswordskills_remastered.combo", "Combo %s/%s  Damage %s");
             add("hud.zeldaswordskills_remastered.combo_finished", "Combo finished %s/%s  Damage %s");
@@ -423,6 +557,7 @@ public final class ZSSDataGenerators {
                     Map.entry("instrument.too_weak", "Melody recognized. This effect requires the Ocarina of Time or Goddess Harp"),
                     Map.entry("instrument.recorded", "Melody recorded — return in seven days"),
                     Map.entry("instrument.success", "Song completed"),
+                    Map.entry("instrument.played", "You played \"%s\""),
                     Map.entry("instrument.free_play_on", "Free play: On"), Map.entry("instrument.free_play_off", "Free play: Off")));
             addSongMessages(this, Map.ofEntries(
                     Map.entry("scarecrow_not_unique", "That melody conflicts with an existing song."),
@@ -432,6 +567,7 @@ public final class ZSSDataGenerators {
             add("command.zeldaswordskills_remastered.song.unavailable", "This song cannot be learned by command: %s");
             add("command.zeldaswordskills_remastered.song.unknown", "Unknown song: %s");
             add("command.zeldaswordskills_remastered.song.learned", "Learned song: %s");
+            add("command.zeldaswordskills_remastered.song.learn_all", "Learned all songs.");
             add("command.zeldaswordskills_remastered.song.forgotten", "Forgot song: %s");
             add("command.zeldaswordskills_remastered.navi.reset", "Reset the target's Navi. The next release will create a new fairy.");
             add("command.zeldaswordskills_remastered.navi.call", "Your Navi has returned to your side.");
@@ -478,6 +614,8 @@ public final class ZSSDataGenerators {
             add(ZSSRegistries.FAIRY_ROOT_CORE.get(), "精灵树根核心");
             add(ZSSRegistries.FAIRY_POOL_CORE.get(), "妖精池核心");
             addGossipHints(this, true);
+            add("message.zeldaswordskills_remastered.secret_room.restricted", "在秘密房内，仅有限定特殊方块或道具可以使用");
+            add("message.zeldaswordskills_remastered.return_circle", "%s 秒后返回入口");
             addAdvancementTranslations(this, true);
             addBlockTranslations(this, Map.ofEntries(
                     Map.entry("navi_light", "娜薇之光"),
@@ -501,6 +639,9 @@ public final class ZSSDataGenerators {
                     Map.entry("secret_stone_mossy_cobblestone", "苔石秘密石"), Map.entry("secret_stone_ice", "冰质秘密石"),
                     Map.entry("secret_stone_cobblestone", "圆石秘密石"), Map.entry("secret_stone_end_stone", "末地石秘密石"),
                     Map.entry("secret_stone_nether_wart_block", "下界疣块秘密石"),
+                    Map.entry("secret_stone_warped_planks", "诡异木板秘密石"), Map.entry("secret_stone_warped_stem", "诡异菌柄秘密石"),
+                    Map.entry("secret_stone_warped_wart_block", "诡异疣块秘密石"),
+                    Map.entry("secret_stone_warped_nylium", "诡异菌岩秘密石"),
                     Map.entry("secret_stone_purpur_block", "紫珀块秘密石"), Map.entry("secret_stone_end_stone_bricks", "末地石砖秘密石"),
                     Map.entry("time_block", "时间方块"), Map.entry("royal_block", "王族方块"),
                     Map.entry("warp_stone_bolero", "炎之传送石"), Map.entry("warp_stone_minuet", "森林传送石"),
@@ -508,7 +649,17 @@ public final class ZSSDataGenerators {
                     Map.entry("warp_stone_nocturne", "暗影传送石"), Map.entry("warp_stone_requiem", "魂之传送石"),
                     Map.entry("warp_stone_serenade", "水之传送石"),
                     Map.entry("ancient_tablet_bombos", "爆炎古代石板"), Map.entry("ancient_tablet_ether", "以太古代石板"),
-                    Map.entry("ancient_tablet_quake", "震地古代石板")));
+                    Map.entry("ancient_tablet_quake", "震地古代石板"),
+                    Map.entry("sealed_glass", "封印玻璃"),
+                    Map.entry("sealed_red_glass", "赤红封印玻璃"),
+                    Map.entry("weight_socket", "重石符文基座"),
+                    Map.entry("dungeon_iron_door", "地牢铁门"),
+                    Map.entry("puzzle_gate", "机关闸门"),
+                    Map.entry("return_circle", "回程法阵"),
+                    Map.entry("blue_cistern_wall", "蓝池石壁"), Map.entry("gold_cistern_wall", "金池石壁"),
+                    Map.entry("crystal_switch", "水晶机关"),
+                    Map.entry("ancient_crest", "古代元素纹章"),
+                    Map.entry("puzzle_controller", "地牢机关核心")));
             add(ZSSRegistries.STUN.get(), "眩晕");
             add("attribute.name.zeldaswordskills_remastered.max_magic", "魔力上限");
             addElementalDamageTranslations(this, true);
@@ -557,6 +708,9 @@ public final class ZSSDataGenerators {
             add("key.zeldaswordskills_remastered.target", "锁定／切换目标");
             add("key.zeldaswordskills_remastered.clear_target", "解除目标锁定");
             add("key.zeldaswordskills_remastered.skill_book", "剑技技能书");
+            add("key.zeldaswordskills_remastered.magic_bar_layout", "编辑魔力条位置与大小");
+            addConfigScreenTranslations(this, true);
+            addPuzzleChamberTranslations(this, true);
             add("hud.zeldaswordskills_remastered.target", "锁定：%s");
             add("hud.zeldaswordskills_remastered.combo", "连击 %s/%s  伤害 %s");
             add("hud.zeldaswordskills_remastered.combo_finished", "连击结束 %s/%s  伤害 %s");
@@ -581,6 +735,7 @@ public final class ZSSDataGenerators {
                     Map.entry("instrument.too_weak", "旋律已识别，此效果需要时之笛或女神竖琴"),
                     Map.entry("instrument.recorded", "旋律已记录，请在七天后回来"),
                     Map.entry("instrument.success", "乐曲演奏完成"),
+                    Map.entry("instrument.played", "你奏响了“%s”"),
                     Map.entry("instrument.free_play_on", "自由演奏：开启"), Map.entry("instrument.free_play_off", "自由演奏：关闭")));
             addSongMessages(this, Map.ofEntries(
                     Map.entry("scarecrow_not_unique", "该旋律与现有乐曲冲突。"),
@@ -590,6 +745,7 @@ public final class ZSSDataGenerators {
             add("command.zeldaswordskills_remastered.song.unavailable", "无法通过命令学习该乐曲：%s");
             add("command.zeldaswordskills_remastered.song.unknown", "未知乐曲：%s");
             add("command.zeldaswordskills_remastered.song.learned", "已学会乐曲：%s");
+            add("command.zeldaswordskills_remastered.song.learn_all", "已学会全部乐曲。");
             add("command.zeldaswordskills_remastered.song.forgotten", "已遗忘乐曲：%s");
             add("command.zeldaswordskills_remastered.navi.reset", "已重置目标的娜薇状态，下一次释放将召唤新的娜薇。");
             add("command.zeldaswordskills_remastered.navi.call", "娜薇已回到你身边。");
@@ -785,6 +941,134 @@ public final class ZSSDataGenerators {
         };
     }
 
+    private static void addPuzzleChamberTranslations(LanguageProvider provider, boolean chinese) {
+        Map<String, String> values = chinese ? Map.ofEntries(
+                Map.entry("structure.zeldaswordskills_remastered.bomb_chamber", "裂石与炸弹密室"),
+                Map.entry("structure.zeldaswordskills_remastered.time_corridor", "时之回廊"),
+                Map.entry("structure.zeldaswordskills_remastered.strength_trial", "力士与重锤试炼"),
+                Map.entry("structure.zeldaswordskills_remastered.grapple_sanctum", "钩爪与长鞭空中秘境"),
+                Map.entry("structure.zeldaswordskills_remastered.magma_vault", "下界震地与熔岩高阶密室"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.bomb", "以蛮生之烈果，破重障之壁，寻古代之赐。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.time", "以时之古调，逆虚实之门，渡双相之迷廊。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.cistern", "三井之水，仍蓄二进……"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.strength", "用石块压住基座，按槽内柱高调好四桩。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.grapple", "湖上花开，一箭碎石。隔窗挥鞭，回头看梁。金光引路，蓝光藏钥。每扇门的钥匙都在这一层。听见响声，就回头看看刚飞过的岛。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma", "玻璃后的震地石只怕震地徽章。墙上亮一格，铁桩压到底。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.bomb_flower", "石座上绽放着成熟的炸弹花——采下它，轰开裂纹密布的古代暗壁吧。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.bomb_aqueduct", "暗渠彼端的石壁已出现裂痕。摘下炸弹花或投出炸弹，从拱窗轰开水路秘库。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.bomb_echo", "四座石拱中有两座回响空洞——循着地砖裂纹与陶罐的指引，炸开真正的暗墙。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.time_bridge", "在深水之前奏响《时间之歌》，失落的桥梁便会显现；登临中央祭坛再奏一曲，即可开启彼岸圣库。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.time_rotunda", "唯有《时间之歌》能唤出通往高阁的阶梯与圣门——切记，力量需达时之笛或女神竖琴之境。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.strength_pegs", "石柱从四格到一格，对应轻敲零到三下。四根木桩高度都对，基座上也压着石块，闸门才会开启。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.strength_gauntlet", "隔窗仔细看看，箱子的锁扣朝哪边？"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.grapple_chasm", "瞄准岩浆深渊对岸的钩爪靶飞跃至高台，再以长鞭隔空抽动东侧敞窗内的巨型拉杆开启宝库铁门。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.grapple_gallery", "顺着交错悬台上的钩爪靶与横梁步步登高，最后在西侧敞窗甩出长鞭，拉动巨型拉杆打开圣殿铁门。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma_quake", "看见炉膛里的十字石阵，就隔着玻璃用震地徽章。顺着亮起的熔槽找到锻炉。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma_ash", "在灰漏前用时之笛奏响《时间之歌》。灰满成阶，灰尽见印。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma_dial", "把两壁同色的残光合在一起。每敲一锤，灯灭一格。敲到底再敲，四格复明。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma_cooled", "另一侧的锻炉传来一阵嘶响，墙里的熔岩沉寂了。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma_core", "重石抬桩，铁砧铸钥。时之笛能化开炉塞。金光送火，蓝光冷铸。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.royal_entrance", "王族殿堂的紫色徽记正等待着海拉鲁的旋律——持时之笛或女神竖琴在此奏响《塞尔达摇篮曲》吧。"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.royal_crypt", "先以《时间之歌》唤醒跨越圣池的桥梁，再在北侧石阶前奏响《塞尔达摇篮曲》，王族秘库与隐形秘箱将一同显现。"))
+                : Map.ofEntries(
+                Map.entry("structure.zeldaswordskills_remastered.bomb_chamber", "Bomb & Secret Wall Chamber"),
+                Map.entry("structure.zeldaswordskills_remastered.time_corridor", "Corridor of Time"),
+                Map.entry("structure.zeldaswordskills_remastered.strength_trial", "Trial of Strength & Hammer"),
+                Map.entry("structure.zeldaswordskills_remastered.grapple_sanctum", "Abyssal Grapple & Whip Sanctum"),
+                Map.entry("structure.zeldaswordskills_remastered.magma_vault", "Nether Quake & Magma Vault"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.bomb", "With the wild explosive fruit, breach the layered walls and claim the ancient gift."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.time", "With the ancient melody of Time, invert the gates of substance and shadow to cross the shifting labyrinth."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.cistern", "Of the three wells, two still hold their waters…"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.strength", "Keep a stone on the socket and match the four pegs to the pillars in the wall."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.grapple", "Shoot a bloom to break stone. Whip through the slit, then look back for a beam. Gold lights the way, blue reveals a key. Each key belongs to this floor. When you hear a chime, look back at the islands you crossed."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma", "Only the Quake Medallion shatters stone behind glass. One light means drive the peg home."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.bomb_flower", "Ripe Bomb Flowers bloom upon the pedestals — harvest one and blast open the cracked ancient wall."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.bomb_aqueduct", "The far aqueduct wall is cracked. Pluck a Bomb Flower or toss a bomb to breach the sunken vault."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.bomb_echo", "Two of the four arches ring hollow — follow the cracked tiles and ceramic jars to blast the true seals."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.time_bridge", "Play the Song of Time before the waters to summon the lost bridge, then play once more on the central altar."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.time_rotunda", "Only the Song of Time upon the Ocarina of Time or Goddess Harp awakens the rising steps and upper sanctum seal."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.strength_pegs", "Start at four blocks and tap once for each block missing from a pillar. Match all four pegs while a stone rests on the socket to open the gate."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.strength_gauntlet", "Look through the window. Which way does the chest's latch face?"),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.grapple_chasm", "Hookshot across the lava chasm using the recessed targets, then crack your whip through the open eastern window to flip the Giant Lever."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.grapple_gallery", "Ascend the staggered chasm decks with your Hookshot, then whip the Giant Lever in the open western gallery to unlock the shrine."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma_quake", "Use the Quake Medallion in front of the stone cross behind the furnace glass. Follow the glowing channel to the press."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma_ash", "Play the Song of Time on the Ocarina here. Rising ash makes steps. Falling ash reveals marks."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma_dial", "Combine both walls by colour. Each strike hides one light. Strike once more at the bottom to reset."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma_cooled", "A hiss echoes from the other workshop. The lava in its wall has gone quiet."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.magma_core", "A weight raises the ram. The anvil stamps a key. The Ocarina of Time clears the plug. Gold feeds the fire. Blue cools the mold."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.royal_entrance", "The purple Royal Crest inlaid in the hall awaits Hyrule's melody — play Zelda's Lullaby with the Ocarina of Time or Goddess Harp."),
+                Map.entry("message.zeldaswordskills_remastered.chamber.hint.royal_crypt", "Play the Song of Time to raise the bridge across the basin, then play Zelda's Lullaby before the northern seal to open the Royal Vault and reveal its hidden chest."));
+        values.forEach(provider::add);
+    }
+
+    private static void addConfigScreenTranslations(LanguageProvider provider, boolean chinese) {
+        Map<String, String> values = chinese ? Map.ofEntries(
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.top_left", "左上角"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.top_right", "右上角"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.bottom_left", "左下角"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.bottom_right", "右下角"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.top_center", "上边缘居中"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.above_hunger", "饥饿条上方"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.custom", "自定义位置"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_display.always", "始终显示"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_display.sneak_only", "仅潜行显示"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_display.hidden", "完全隐藏"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_text.below", "下方"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_text.above", "上方"),
+                Map.entry("screen.zeldaswordskills_remastered.config.title", "塞尔达剑技 客户端配置"),
+                Map.entry("screen.zeldaswordskills_remastered.config.edit_magic_bar", "拖动调整魔力条位置与大小..."),
+                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_position", "魔力条位置：%s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_display", "魔力条显示：%s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_text", "魔力文字：显示（%s）"),
+                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_scale", "魔力条缩放：%s%%"),
+                Map.entry("screen.zeldaswordskills_remastered.config.navi_moving_light", "娜薇移动光源：%s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.navi_silent", "静音娜薇：%s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.replace_pickup_sounds", "替换物品拾取音效：%s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.reset", "重置默认"),
+                Map.entry("screen.zeldaswordskills_remastered.config.save", "保存"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.title", "魔力条位置与大小"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.status", "位置：%s  |  缩放：%s%%"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.display_mode", "显示：%s"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.text_mode", "显示文字（%s）"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.scale_short", "缩放：%s%%"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.drag_tooltip", "拖动可移动到任意位置（方向键可微调）"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.resize_tooltip", "拖动右下角图标可修改大小（当前 %s%%）"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.hunger_ref", "饥饿条"))
+                : Map.ofEntries(
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.top_left", "Top Left"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.top_right", "Top Right"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.bottom_left", "Bottom Left"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.bottom_right", "Bottom Right"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.top_center", "Top Center"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.above_hunger", "Above Hunger"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_position.custom", "Custom"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_display.always", "Always"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_display.sneak_only", "Sneak Only"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_display.hidden", "Hidden"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_text.below", "Below"),
+                Map.entry("config.zeldaswordskills_remastered.magic_bar_text.above", "Above"),
+                Map.entry("screen.zeldaswordskills_remastered.config.title", "ZeldaSwordSkills Client Config"),
+                Map.entry("screen.zeldaswordskills_remastered.config.edit_magic_bar", "Edit Magic Bar Position & Size..."),
+                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_position", "Position: %s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_display", "Display: %s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_text", "Magic Text: %s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_scale", "Bar Scale: %s%%"),
+                Map.entry("screen.zeldaswordskills_remastered.config.navi_moving_light", "Navi Moving Light: %s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.navi_silent", "Silence Navi: %s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.replace_pickup_sounds", "ZSS Pickup Sounds: %s"),
+                Map.entry("screen.zeldaswordskills_remastered.config.reset", "Reset"),
+                Map.entry("screen.zeldaswordskills_remastered.config.save", "Save"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.title", "Magic Bar Layout"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.status", "Position: %s  |  Scale: %s%%"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.display_mode", "Show: %s"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.text_mode", "Text: %s"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.scale_short", "Scale: %s%%"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.drag_tooltip", "Drag to move anywhere (Arrow keys nudge)"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.resize_tooltip", "Drag bottom-right icon to resize (%s%%)"),
+                Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.hunger_ref", "Hunger Bar"));
+        values.forEach(provider::add);
+    }
+
     private static void addCreativeTabs(LanguageProvider provider, Map<String, String> names) {
         names.forEach((id, name) -> provider.add("itemGroup.zeldaswordskills_remastered." + id, name));
     }
@@ -875,7 +1159,9 @@ public final class ZSSDataGenerators {
                 Map.entry("inscription.learned", "你从铭文中学会了：%s"), Map.entry("inscription.instrument", "手持乐器即可学习铭文中的乐曲。"),
                 Map.entry("flame.extinguished", "圣火已经熄灭，尚未恢复。"), Map.entry("flame.unaffected", "手中的物品无法承载这团圣火。"),
                 Map.entry("tablet.dark", "光线太暗，无法辨认石板。"), Map.entry("tablet.unknown", "需要《穆德拉之书》才能解读石板。"),
-                Map.entry("tablet.master_sword", "石板回应了文字，但需要大师之剑的力量。"), Map.entry("tablet.confined", "石板上方必须留出五格空间。"))
+                Map.entry("tablet.master_sword", "石板回应了文字，但需要大师之剑的力量。"), Map.entry("tablet.confined", "石板上方必须留出五格空间。"),
+                Map.entry("dungeon_door.locked", "这扇地牢铁门已上锁——需要手持小钥匙右键才能开启。"),
+                Map.entry("dungeon_door.unlocked", "你用小钥匙打开了地牢铁门。"))
                 : Map.ofEntries(
                 Map.entry("gossip.default", "The Gossip Stone remains silent."), Map.entry("gossip.saved", "The Gossip Stone message was saved."),
                 Map.entry("gossip.denied", "You may not edit this stone, or the message exceeds 192 characters."), Map.entry("gossip.silent", "Only the Mask of Truth can hear this stone."),
@@ -883,7 +1169,9 @@ public final class ZSSDataGenerators {
                 Map.entry("inscription.learned", "You learned %s from the inscription."), Map.entry("inscription.instrument", "Hold an instrument to learn the inscribed song."),
                 Map.entry("flame.extinguished", "The sacred flame is extinguished and has not recovered."), Map.entry("flame.unaffected", "The held item cannot receive this sacred flame."),
                 Map.entry("tablet.dark", "It is too dark to read the tablet."), Map.entry("tablet.unknown", "The Book of Mudora is required to decipher the tablet."),
-                Map.entry("tablet.master_sword", "The tablet answers, but requires the Master Sword's power."), Map.entry("tablet.confined", "Five clear blocks are required above the tablet."));
+                Map.entry("tablet.master_sword", "The tablet answers, but requires the Master Sword's power."), Map.entry("tablet.confined", "Five clear blocks are required above the tablet."),
+                Map.entry("dungeon_door.locked", "This dungeon iron door is locked — right-click with a Small Key to unlock it."),
+                Map.entry("dungeon_door.unlocked", "You unlocked the dungeon iron door with a Small Key."));
         values.forEach((id, value) -> provider.add("message." + ZeldaSwordSkills_Remastered.MOD_ID + "." + id, value));
     }
 
@@ -960,7 +1248,7 @@ public final class ZSSDataGenerators {
                 Map.entry("zelda_talk.accepted", "塞尔达接过妖精笛，开始为它注入古老的旋律……"),
                 Map.entry("zelda_talk.performing", "塞尔达仍在演奏，请稍候。"),
                 Map.entry("zelda_talk.complete", "妖精笛已归还。塞尔达请你依次寻找智慧、勇气与力量吊坠。"),
-                Map.entry("zelda_letter.complete", "塞尔达交给你一封信，请把它带给一位成年村民。"),
+                Map.entry("zelda_letter.complete", "塞尔达把信交给了你。主手拿信，左击面具商人即可交信。"),
                 Map.entry("pendants.wrong_order", "塞尔达：吊坠的顺序是智慧、勇气、力量。"),
                 Map.entry("pendants.delivered", "塞尔达收下了吊坠。"),
                 Map.entry("pendants.complete", "三枚吊坠齐聚！你获得了森林神殿首领钥匙。"),
@@ -970,9 +1258,9 @@ public final class ZSSDataGenerators {
                 Map.entry("song.time.learned", "塞尔达教会了你时间之歌。"),
                 Map.entry("song.time.known", "塞尔达：你已经掌握时间之歌。"),
                 Map.entry("zelda.story", "塞尔达：海拉鲁的命运仍需要你的勇气。"),
-                Map.entry("mask_shop.start", "面具商人：请从塞尔达那里取得介绍信，再找一位成年村民开设店铺。"),
-                Map.entry("mask_shop.letter", "面具商人：先把塞尔达的信交给一位成年村民。"),
-                Map.entry("mask_shop.complete", "新的快乐面具店开张了，面具销售任务已经开始。"),
+                Map.entry("mask_shop.start", "面具商人：把智慧吊坠交给塞尔达，再与她交谈，就能拿到开店的介绍信。"),
+                Map.entry("mask_shop.letter", "面具商人：请用主手拿着塞尔达的信，左击我就能开店。"),
+                Map.entry("mask_shop.complete", "快乐面具店开张了！右击面具商人就能继续面具交易。"),
                 Map.entry("mask_sales.borrowed", "面具商人借给你下一副面具。把它卖给一位村民。"),
                 Map.entry("mask_sales.sold", "村民买下了面具；现在把货款交回面具商人。"),
                 Map.entry("mask_sales.payment_needed", "面具商人：这次需要交回 %s 枚绿宝石。"),
@@ -1017,7 +1305,7 @@ public final class ZSSDataGenerators {
                 Map.entry("zelda_talk.accepted", "Zelda takes the Fairy Ocarina and begins weaving an ancient melody into it…"),
                 Map.entry("zelda_talk.performing", "Zelda is still performing. Please wait."),
                 Map.entry("zelda_talk.complete", "Your Fairy Ocarina was returned. Seek Wisdom, Courage, then Power."),
-                Map.entry("zelda_letter.complete", "Zelda gives you a letter. Deliver it to an adult villager."),
+                Map.entry("zelda_letter.complete", "Zelda gives you a letter. Hold it in your main hand and left-click the Mask Salesman."),
                 Map.entry("pendants.wrong_order", "Zelda: Present the pendants in the order Wisdom, Courage, Power."),
                 Map.entry("pendants.delivered", "Zelda accepts the pendant."),
                 Map.entry("pendants.complete", "All three pendants are gathered! You received the Forest Boss Key."),
@@ -1027,9 +1315,9 @@ public final class ZSSDataGenerators {
                 Map.entry("song.time.learned", "Zelda taught you the Song of Time."),
                 Map.entry("song.time.known", "Zelda: You already know the Song of Time."),
                 Map.entry("zelda.story", "Zelda: Hyrule's fate still depends on your courage."),
-                Map.entry("mask_shop.start", "Mask Trader: Obtain Zelda's letter, then recruit an adult villager for the shop."),
-                Map.entry("mask_shop.letter", "Mask Trader: Give Zelda's letter to an adult villager first."),
-                Map.entry("mask_shop.complete", "A new Happy Mask Shop has opened. The mask sales quest begins."),
+                Map.entry("mask_shop.start", "Mask Trader: Give the Pendant of Wisdom to Zelda, then speak to her again for a letter of introduction."),
+                Map.entry("mask_shop.letter", "Mask Trader: Hold Zelda's letter in your main hand and left-click me to open the shop."),
+                Map.entry("mask_shop.complete", "The Happy Mask Shop is open! Right-click the Mask Salesman to trade masks."),
                 Map.entry("mask_sales.borrowed", "The trader lends you the next mask. Sell it to a villager."),
                 Map.entry("mask_sales.sold", "The villager bought the mask. Return the payment to the trader."),
                 Map.entry("mask_sales.payment_needed", "Mask Trader: This payment is %s emeralds."),
@@ -1097,6 +1385,10 @@ public final class ZSSDataGenerators {
             ZSSRegistries.BLOCKS.getEntries().stream().map(RegistryObject::get)
                     .filter(block -> block != ZSSRegistries.NAVI_LIGHT.get()).forEach(this::dropSelf);
             add(ZSSRegistries.CERAMIC_JAR.get(), noDrop());
+            add(ZSSRegistries.PUZZLE_GATE.get(), noDrop());
+            add(ZSSRegistries.BLUE_CISTERN_WALL.get(), noDrop());
+            add(ZSSRegistries.GOLD_CISTERN_WALL.get(), noDrop());
+            add(ZSSRegistries.RETURN_CIRCLE.get(), noDrop());
             add(ZSSRegistries.FAIRY_ROOT_CORE.get(), noDrop());
             add(ZSSRegistries.FAIRY_POOL_CORE.get(), noDrop());
             ZSSRegistries.WARP_STONES.forEach(block -> add(block.get(), noDrop()));

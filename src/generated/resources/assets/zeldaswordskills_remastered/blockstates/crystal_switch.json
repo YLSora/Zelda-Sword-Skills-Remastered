@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "active=false": {
+      "model": "zeldaswordskills_remastered:block/crystal_switch_off"
+    },
+    "active=true": {
+      "model": "zeldaswordskills_remastered:block/crystal_switch_on"
+    }
+  }
+}

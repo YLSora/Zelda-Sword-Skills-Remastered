@@ -17,7 +17,7 @@
               "function": "minecraft:set_count"
             }
           ],
-          "name": "zeldaswordskills_remastered:ocarina_of_time"
+          "name": "zeldaswordskills_remastered:master_ore"
         },
         {
           "type": "minecraft:loot_table",

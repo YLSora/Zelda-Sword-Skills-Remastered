@@ -25,7 +25,10 @@ import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
 import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.capability.ZSSPlayerData;
 import zeldaswordskills_remastered.combat.TargetingService;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import zeldaswordskills_remastered.entity.NaviCreature;
+import zeldaswordskills_remastered.entity.NaviDialogueService;
 import zeldaswordskills_remastered.entity.NaviService;
 import zeldaswordskills_remastered.item.SpecialItems;
 import zeldaswordskills_remastered.network.TargetIntentMessage;
@@ -448,6 +451,107 @@ public final class NaviGameTests {
             player.discard();
         }
         helper.succeed();
+    }
+
+    // ReportGameListener broadcasts every other test result to players in the same level.
+    // Isolate both message-count tests so those broadcasts are never mistaken for dialogue.
+    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "naviDialogueTiming", timeoutTicks = 600)
+    public static void advancementDialogueDelaysCoalescesAndRateLimits(GameTestHelper helper) {
+        CapturingFakePlayer player = capturingPlayer(helper);
+        NaviService.summon(player);
+        ResourceLocation craft = ResourceLocation.fromNamespaceAndPath("minecraft", "story/root");
+        ResourceLocation stone = ResourceLocation.fromNamespaceAndPath("minecraft", "story/mine_stone");
+        ResourceLocation iron = ResourceLocation.fromNamespaceAndPath("minecraft", "story/smelt_iron");
+        ResourceLocation diamond = ResourceLocation.fromNamespaceAndPath("minecraft", "story/mine_diamond");
+
+        helper.runAtTickTime(1, () -> NaviDialogueService.onAdvancementEarned(player, craft));
+        helper.runAtTickTime(21, () -> NaviDialogueService.onAdvancementEarned(player, stone));
+        helper.runAtTickTime(120, () -> helper.assertTrue(player.messages.isEmpty(),
+                "Advancement line must wait ~5 seconds after the last earned advancement"));
+        helper.runAtTickTime(125, () -> {
+            helper.assertTrue(player.messages.size() == 1
+                            && player.messages.get(0).contains("First stone mined"),
+                    "Burst of advancements must emit only the last earned advancement, got: " + player.messages);
+            NaviDialogueService.onAdvancementEarned(player, iron);
+        });
+        helper.runAtTickTime(260, () -> {
+            helper.assertTrue(player.messages.size() == 1,
+                    "Must not play a second advancement message within the 20-second cooldown");
+            NaviDialogueService.onAdvancementEarned(player, diamond);
+        });
+        helper.runAtTickTime(515, () -> helper.assertTrue(player.messages.size() == 1,
+                "Second message must wait until 20 seconds after the first message"));
+        helper.runAtTickTime(530, () -> {
+            helper.assertTrue(player.messages.size() == 2
+                            && player.messages.get(1).contains("brilliant flash of blue"),
+                    "After 20-second cooldown opens, must emit the latest advancement, got: " + player.messages);
+            finish(helper, player);
+        });
+    }
+
+    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "naviDialoguePresence", timeoutTicks = 260)
+    public static void advancementDialogueSkipsWhenNaviAbsentOrBottled(GameTestHelper helper) {
+        CapturingFakePlayer player = capturingPlayer(helper);
+        ResourceLocation craft = ResourceLocation.fromNamespaceAndPath("minecraft", "story/root");
+        ResourceLocation stone = ResourceLocation.fromNamespaceAndPath("minecraft", "story/mine_stone");
+        ResourceLocation recipe = ResourceLocation.fromNamespaceAndPath("minecraft", "recipes/misc/stick");
+
+        helper.runAtTickTime(1, () -> NaviDialogueService.onAdvancementEarned(player, craft));
+        helper.runAtTickTime(10, () -> {
+            NaviCreature navi = NaviService.summon(player);
+            player.setShiftKeyDown(true);
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            PlayerInteractEvent.EntityInteract chat = new PlayerInteractEvent.EntityInteract(player, InteractionHand.MAIN_HAND, navi);
+            ZSSQuestEvents.interactEntity(chat);
+            player.setShiftKeyDown(false);
+            helper.assertTrue(chat.isCanceled() && player.messages.size() == 1 && player.messages.get(0).startsWith("Navi: "),
+                    "Crouching empty-hand interaction must emit an independent idle chat Navi line");
+            player.messages.clear();
+        });
+        helper.runAtTickTime(115, () -> {
+            helper.assertTrue(player.messages.isEmpty(),
+                    "Advancements earned while Navi is absent must not play later");
+            NaviDialogueService.onAdvancementEarned(player, stone);
+            NaviDialogueService.onAdvancementEarned(player, recipe);
+        });
+        helper.runAtTickTime(140, () -> {
+            NaviCreature navi = NaviCreature.findOwned(helper.getLevel(), NaviCreature.storedNaviId(player)).orElseThrow();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GLASS_BOTTLE));
+            captureThroughEvent(player, navi, InteractionHand.MAIN_HAND);
+        });
+        helper.runAtTickTime(230, () -> {
+            helper.assertTrue(player.messages.isEmpty(),
+                    "Bottling Navi before the 5-second delay must cancel the pending advancement message");
+            finish(helper, player);
+        });
+    }
+
+    private static CapturingFakePlayer capturingPlayer(GameTestHelper helper) {
+        CapturingFakePlayer player = new CapturingFakePlayer(helper.getLevel());
+        player.setPos(helper.absoluteVec(new Vec3(4.5D, 10.0D, 4.5D)));
+        player.setYRot(0.0F);
+        player.setXRot(0.0F);
+        helper.getLevel().addNewPlayer(player);
+        return player;
+    }
+
+    private static final class CapturingFakePlayer extends FakePlayer {
+        private final java.util.List<String> messages = new java.util.ArrayList<>();
+
+        private CapturingFakePlayer(net.minecraft.server.level.ServerLevel level) {
+            super(level, new com.mojang.authlib.GameProfile(UUID.randomUUID(), "navi_dialogue_test"));
+        }
+
+        @Override
+        public void sendSystemMessage(Component message) {
+            messages.add(message.getString());
+        }
+
+        @Override
+        public void sendSystemMessage(Component message, boolean bypassHiddenChat) {
+            messages.add(message.getString());
+        }
     }
 
     private static PlayerInteractEvent.EntityInteract captureThroughEvent(FakePlayer player, NaviCreature navi, InteractionHand hand) {

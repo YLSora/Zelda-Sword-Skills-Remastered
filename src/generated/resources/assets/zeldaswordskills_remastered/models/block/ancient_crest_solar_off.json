@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "zeldaswordskills_remastered:block/ancient_crest_solar_off"
+  }
+}

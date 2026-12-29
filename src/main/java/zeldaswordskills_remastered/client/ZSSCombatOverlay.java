@@ -12,10 +12,14 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Vector4f;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
+import zeldaswordskills_remastered.client.screen.MagicBarLayoutScreen;
+import zeldaswordskills_remastered.config.MagicBarDisplayMode;
+import zeldaswordskills_remastered.config.MagicBarTextMode;
 import zeldaswordskills_remastered.config.ZSSConfig;
 
 import java.util.List;
@@ -29,10 +33,7 @@ public final class ZSSCombatOverlay {
             ZeldaSwordSkills_Remastered.MOD_ID, "textures/gui/target.png");
     private static final ResourceLocation IAI_TARGET = ResourceLocation.fromNamespaceAndPath(
             ZeldaSwordSkills_Remastered.MOD_ID, "textures/gui/iai_lock.png");
-    private static final int MAGIC_INNER_WIDTH = 100;
-    private static final int MAGIC_WIDTH = MAGIC_INNER_WIDTH + 6;
-    private static final int MAGIC_HEIGHT = 9;
-    private static final int EDGE_PADDING = 10;
+    private static final int EDGE_PADDING = MagicBarLayout.EDGE_PADDING;
     private static Entity projectedTarget;
     private static float targetScreenX;
     private static float targetScreenY;
@@ -64,20 +65,20 @@ public final class ZSSCombatOverlay {
         projectedTarget = target;
     }
 
-    public static void render(net.minecraftforge.client.gui.overlay.ForgeGui forgeGui, GuiGraphics graphics,
+    public static void render(ForgeGui forgeGui, GuiGraphics graphics,
                               float partialTick, int width, int height) {
         Minecraft minecraft = Minecraft.getInstance();
         Entity markerTarget = projectedTarget;
         projectedTarget = null;
         if (minecraft.player == null || minecraft.level == null || minecraft.options.hideGui) return;
 
-        boolean magicVisible = renderMagic(graphics, minecraft);
+        MagicBarLayout.Rect magicRect = renderMagic(forgeGui, graphics, minecraft, width, height);
         int panelWidth = Math.max(80, Math.min(240, width - EDGE_PADDING * 2));
         int panelLeft = (width - panelWidth) / 2;
-        int y = magicVisible && panelLeft < EDGE_PADDING + MAGIC_WIDTH + 8 ? 34 : EDGE_PADDING;
+        int y = MagicBarLayout.combatPanelTopY(magicRect, panelLeft, panelWidth);
 
         if (ZSSClientCombatState.hasTarget()) {
-            net.minecraft.world.entity.Entity target = minecraft.level.getEntity(ZSSClientCombatState.targetId());
+            Entity target = minecraft.level.getEntity(ZSSClientCombatState.targetId());
             if (target != null) {
                 if (target == markerTarget && target.isAlive() && minecraft.player.isAlive()
                         && minecraft.options.getCameraType().isFirstPerson()) {
@@ -123,23 +124,57 @@ public final class ZSSCombatOverlay {
         graphics.pose().popPose();
     }
 
-    private static boolean renderMagic(GuiGraphics graphics, Minecraft minecraft) {
-        if (minecraft.player.getAbilities().instabuild) return false;
-        if (ZSSConfig.CLIENT.hideMagicBar.get() && !minecraft.player.isShiftKeyDown()) return false;
+    private static MagicBarLayout.Rect renderMagic(ForgeGui forgeGui, GuiGraphics graphics,
+                                                   Minecraft minecraft, int width, int height) {
+        // The interactive layout editor renders its own editable magic bar preview.
+        if (minecraft.screen instanceof MagicBarLayoutScreen) return null;
+        if (minecraft.player.getAbilities().instabuild) return null;
+        MagicBarDisplayMode displayMode = ZSSConfig.CLIENT.magicBarDisplayMode.get();
+        if (displayMode == MagicBarDisplayMode.HIDDEN) return null;
+        if (displayMode == MagicBarDisplayMode.SNEAK_ONLY && !minecraft.player.isShiftKeyDown()) return null;
         float maximum = ZSSClientData.playerData().maxMagic();
-        if (maximum <= 0.0F) return false;
+        if (maximum <= 0.0F) return null;
 
         float current = Mth.clamp(ZSSClientData.playerData().currentMagic(), 0.0F, maximum);
-        int fill = Mth.clamp(Mth.floor(current / maximum * MAGIC_INNER_WIDTH), 0, MAGIC_INNER_WIDTH);
-        int x = EDGE_PADDING;
-        int y = EDGE_PADDING;
-        graphics.blit(MAGIC_METER, x, y, 0, 0, 103, MAGIC_HEIGHT, 106, 12);
-        graphics.blit(MAGIC_METER, x + 103, y, 103, 0, 3, MAGIC_HEIGHT, 106, 12);
-        if (fill > 0) graphics.blit(MAGIC_METER, x + 3, y + 3, 0, 9, fill, 3, 106, 12);
+        float scale = MagicBarLayout.clampScale(ZSSConfig.CLIENT.magicBarScale.get());
+        MagicBarTextMode textMode = ZSSConfig.CLIENT.magicBarTextMode.get();
+        MagicBarLayout.Rect rect = MagicBarLayout.resolve(
+                ZSSConfig.CLIENT.magicBarPosition.get(),
+                ZSSConfig.CLIENT.magicBarCustomX.get(),
+                ZSSConfig.CLIENT.magicBarCustomY.get(),
+                scale,
+                width,
+                height,
+                forgeGui.rightHeight);
+        renderMagicBar(graphics, minecraft.font, rect.x(), rect.y(), scale, textMode, current, maximum);
+        return rect;
+    }
 
-        Component text = Component.translatable("hud.zeldaswordskills_remastered.magic", formatMagic(current), formatMagic(maximum));
-        graphics.drawCenteredString(minecraft.font, text, x + MAGIC_WIDTH / 2, y + MAGIC_HEIGHT + 2, 0x7CFF7C);
-        return true;
+    public static void renderMagicBar(GuiGraphics graphics, Font font, int x, int y, float scale,
+                                      MagicBarTextMode textMode, float current, float maximum) {
+        if (maximum <= 0.0F) return;
+        float clampedCurrent = Mth.clamp(current, 0.0F, maximum);
+        float clampedScale = MagicBarLayout.clampScale(scale);
+        int fill = Mth.clamp(Mth.floor(clampedCurrent / maximum * MagicBarLayout.BAR_INNER_WIDTH), 0,
+                MagicBarLayout.BAR_INNER_WIDTH);
+        int barY = MagicBarLayout.barOffsetY(textMode);
+        int textY = MagicBarLayout.textOffsetY(textMode);
+
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0.0F);
+        graphics.pose().scale(clampedScale, clampedScale, 1.0F);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        graphics.blit(MAGIC_METER, 0, barY, 0, 0, 103, MagicBarLayout.BAR_HEIGHT, 106, 12);
+        graphics.blit(MAGIC_METER, 103, barY, 103, 0, 3, MagicBarLayout.BAR_HEIGHT, 106, 12);
+        if (fill > 0) graphics.blit(MAGIC_METER, 3, barY + 3, 0, 9, fill, 3, 106, 12);
+
+        Component text = Component.translatable("hud.zeldaswordskills_remastered.magic",
+                formatMagic(clampedCurrent), formatMagic(maximum));
+        graphics.drawCenteredString(font, text, MagicBarLayout.BAR_WIDTH / 2, textY, 0x7CFF7C);
+        RenderSystem.disableBlend();
+        graphics.pose().popPose();
     }
 
     private static int drawPanel(GuiGraphics graphics, Font font, Component text, int centerX, int y,

@@ -16,7 +16,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -27,7 +29,6 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.network.NetworkHooks;
-import org.jetbrains.annotations.Nullable;
 import zeldaswordskills_remastered.block.entity.StageNineBlockEntities;
 import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
@@ -43,10 +44,14 @@ public class LockedChestBlock extends BaseEntityBlock implements SongBlockListen
     private final boolean initiallyVisible;
 
     public LockedChestBlock(Properties properties, boolean initiallyVisible) {
-        super(properties); this.initiallyVisible = initiallyVisible;
+        super(properties);
+        this.initiallyVisible = initiallyVisible;
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(UNLOCKED, false).setValue(VISIBLE, initiallyVisible));
     }
+
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(FACING, UNLOCKED, VISIBLE); }
+    @Override public BlockState rotate(BlockState state, Rotation rotation) { return state.setValue(FACING, rotation.rotate(state.getValue(FACING))); }
+    @Override public BlockState mirror(BlockState state, Mirror mirror) { return state.rotate(mirror.getRotation(state.getValue(FACING))); }
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
         return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
     }
@@ -64,7 +69,8 @@ public class LockedChestBlock extends BaseEntityBlock implements SongBlockListen
         ServerPlayer serverPlayer = (ServerPlayer) player;
         if (!state.getValue(VISIBLE) && !player.isCreative()) return InteractionResult.CONSUME;
         if (!state.getValue(UNLOCKED)) {
-            if (!consumeKey(player, hand)) {
+            InteractionHand otherHand = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+            if (!consumeKey(serverPlayer, hand) && !consumeKey(serverPlayer, otherHand)) {
                 level.playSound(null, pos, SoundEvents.CHEST_LOCKED, SoundSource.BLOCKS, .7F, .8F);
                 return InteractionResult.CONSUME;
             }
@@ -76,10 +82,15 @@ public class LockedChestBlock extends BaseEntityBlock implements SongBlockListen
         return InteractionResult.CONSUME;
     }
 
-    private static boolean consumeKey(Player player, InteractionHand hand) {
+    private static boolean consumeKey(ServerPlayer player, InteractionHand hand) {
         ItemStack key = player.getItemInHand(hand);
         if (!key.is(ZSSRegistries.getItem("small_key")) && !key.is(ZSSRegistries.getItem("skeleton_key"))) return false;
-        if (!player.getAbilities().instabuild) key.shrink(1);
+        if (!player.getAbilities().instabuild) {
+            key.shrink(1);
+            if (key.isEmpty()) player.setItemInHand(hand, ItemStack.EMPTY);
+            player.getInventory().setChanged();
+            player.inventoryMenu.broadcastChanges();
+        }
         return true;
     }
 
@@ -97,6 +108,7 @@ public class LockedChestBlock extends BaseEntityBlock implements SongBlockListen
         if (!state.is(replacement.getBlock()) && level.getBlockEntity(pos) instanceof StageNineBlockEntities.Storage storage) storage.dropContents();
         super.onRemove(state, level, pos, replacement, moved);
     }
+
     @Override public float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
         return state.getValue(UNLOCKED) ? super.getDestroyProgress(state, player, level, pos) : 0;
     }

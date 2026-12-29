@@ -28,6 +28,8 @@ import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.combat.AdvancedSwordSkills;
 import zeldaswordskills_remastered.combat.SkillAvailability;
 
+import java.util.Set;
+
 @Mod.EventBusSubscriber(modid = ZeldaSwordSkills_Remastered.MOD_ID)
 public final class ZSSCommands {
     private ZSSCommands() {
@@ -47,20 +49,16 @@ public final class ZSSCommands {
                 .then(Commands.literal("skills")
                         .requires(source -> source.hasPermission(2))
                         .then(skillOperation("learn", true))
-                        .then(skillOperation("forget", false))
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("skill", ResourceLocationArgument.id())
-                                        .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(ZSSContentIds.SKILLS, builder))
-                                        .then(Commands.argument("level", IntegerArgumentType.integer(0))
-                                                .executes(context -> setSkill(
-                                                        context.getSource(),
-                                                        ResourceLocationArgument.getId(context, "skill"),
-                                                        IntegerArgumentType.getInteger(context, "level")))))))
+                        .then(skillOperation("forget", false)))
                 .then(Commands.literal("song")
                         .requires(source -> source.hasPermission(2))
                         .then(Commands.literal("learn")
+                                .then(Commands.literal("all")
+                                        .executes(context -> learnSongs(context.getSource().getPlayerOrException(),
+                                                ZSSContentIds.SONGS, Component.translatable("command.zeldaswordskills_remastered.song.learn_all"))))
                                 .then(Commands.argument("song", ResourceLocationArgument.id())
-                                        .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(ZSSContentIds.SONGS, builder))
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(ZSSContentIds.SONGS.stream()
+                                                .filter(song -> !song.equals(ZSSContentIds.SCARECROW)), builder))
                                         .executes(context -> learnSong(context.getSource().getPlayerOrException(),
                                                 ResourceLocationArgument.getId(context, "song")))))
                         .then(Commands.literal("forget")
@@ -140,22 +138,35 @@ public final class ZSSCommands {
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> skillOperation(String name, boolean learn) {
+        var skill = Commands.argument("skill", ResourceLocationArgument.id())
+                .suggests((context, builder) -> {
+                    if (learn) return SharedSuggestionProvider.suggestResource(ZSSContentIds.SKILLS, builder);
+                    var player = context.getSource().getPlayerOrException();
+                    return ZSSCapabilities.get(player)
+                            .map(data -> SharedSuggestionProvider.suggestResource(data.skills().keySet(), builder))
+                            .orElseGet(builder::buildFuture);
+                })
+                .executes(context -> learn
+                        ? learnSkill(context.getSource(), ResourceLocationArgument.getId(context, "skill"))
+                        : setSkill(context.getSource(), ResourceLocationArgument.getId(context, "skill"), 0));
+        if (learn) {
+            skill.then(Commands.argument("level", IntegerArgumentType.integer(0))
+                    .suggests((context, builder) -> {
+                        var id = ResourceLocationArgument.getId(context, "skill");
+                        if (!ZSSContentIds.SKILLS.contains(id)) return builder.buildFuture();
+                        var player = context.getSource().getPlayerOrException();
+                        int maximum = ZSSCapabilities.get(player).map(data -> data.skillMaximum(id)).orElse(-1);
+                        for (int level = 0; level <= maximum; level++) {
+                            if (Integer.toString(level).startsWith(builder.getRemaining())) builder.suggest(level);
+                        }
+                        return builder.buildFuture();
+                    })
+                    .executes(context -> setSkill(context.getSource(), ResourceLocationArgument.getId(context, "skill"),
+                            IntegerArgumentType.getInteger(context, "level"))));
+        }
         return Commands.literal(name)
                 .then(Commands.literal("all").executes(context -> setAllSkills(context.getSource(), learn)))
-                .then(Commands.argument("skill", ResourceLocationArgument.id())
-                        .suggests((context, builder) -> {
-                            if (context.getSource().getEntity() instanceof ServerPlayer player) {
-                                return ZSSCapabilities.get(player)
-                                        .map(data -> SharedSuggestionProvider.suggestResource(ZSSContentIds.SKILLS.stream()
-                                                .filter(skill -> learn ? data.skillLevel(skill) < data.skillMaximum(skill)
-                                                        : data.skillLevel(skill) > 0), builder))
-                                        .orElseGet(() -> builder.buildFuture());
-                            }
-                            return builder.buildFuture();
-                        })
-                        .executes(context -> learn
-                                ? learnSkill(context.getSource(), ResourceLocationArgument.getId(context, "skill"))
-                                : setSkill(context.getSource(), ResourceLocationArgument.getId(context, "skill"), 0)));
+                .then(skill);
     }
 
     private static int learnSkill(CommandSourceStack source, ResourceLocation skill) throws CommandSyntaxException {
@@ -272,11 +283,17 @@ public final class ZSSCommands {
             player.sendSystemMessage(Component.translatable("command.zeldaswordskills_remastered.song.unavailable", song));
             return 0;
         }
-        ZSSCapabilities.get(player).ifPresent(data -> {
+        return learnSongs(player, Set.of(song), Component.translatable("command.zeldaswordskills_remastered.song.learned", song));
+    }
+
+    private static int learnSongs(ServerPlayer player, Set<ResourceLocation> songs, Component feedback) {
+        var data = ZSSCapabilities.get(player).orElse(null);
+        if (data == null) return 0;
+        for (var song : songs) {
             if (data.learnSong(song)) ZSSAdvancementService.songLearned(player, song, data.songs().size());
-            ZSSNetwork.syncPlayerData(player);
-        });
-        player.sendSystemMessage(Component.translatable("command.zeldaswordskills_remastered.song.learned", song));
+        }
+        ZSSNetwork.syncPlayerData(player);
+        player.sendSystemMessage(feedback);
         return 1;
     }
 

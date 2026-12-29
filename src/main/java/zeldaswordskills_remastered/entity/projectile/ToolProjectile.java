@@ -28,6 +28,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import zeldaswordskills_remastered.block.PuzzleMechanismBlocks.CrystalSwitch;
+import zeldaswordskills_remastered.block.entity.PuzzleControllerBlockEntity;
 import zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions;
 import zeldaswordskills_remastered.entity.LegacyCreature;
 import zeldaswordskills_remastered.entity.DarknutCreature;
@@ -55,6 +57,7 @@ public final class ToolProjectile extends ThrowableItemProjectile {
     private Vec3 hookAnchor;
     private float hookLaunchYaw;
     private int hookPhaseTicks;
+    private int whipPullTicks;
     private BlockPos whipAnchorBlock;
     private WhipSwing whipSwing;
 
@@ -174,16 +177,28 @@ public final class ToolProjectile extends ThrowableItemProjectile {
         }
         if (!level().isClientSide && mode == Mode.WHIP && whipPull != null
                 && getOwner() instanceof Player player) {
-            if (!whipPull.tick(player.position(), 0.2D)) {
-                if (whipPull.target() instanceof ItemEntity item && item.isAlive()) {
-                    item.setNoPickUpDelay();
-                    item.playerTouch(player);
-                }
-                whipPull.finish();
+            if (++whipPullTicks > 60 || !whipPull.tick(player.position().add(0.0D, 0.25D, 0.0D), 0.35D)) {
+                // Detach and finish pull before playerTouch so EntityLeaveLevelEvent -> HookshotEvents
+                // cannot re-entrantly null out whipPull before cleanup completes.
+                HookshotPull pull = whipPull;
                 whipPull = null;
-                discard();
+                pull.finish();
+                if (pull.target() instanceof ItemEntity item && item.isAlive() && !item.isRemoved()
+                        && item.level() == level()) {
+                    boolean key = PuzzleControllerBlockEntity.isWhipKey(item);
+                    if (!key || (item.distanceToSqr(player) < 1.0D && (player.getInventory().getFreeSlot() >= 0
+                            || player.getInventory().getSlotWithRemainingSpace(item.getItem()) >= 0))) {
+                        item.setNoPickUpDelay();
+                        item.playerTouch(player);
+                    }
+                    if (key && item.isAlive()) PuzzleControllerBlockEntity.resetWhipKey(item);
+                }
+                if (!isRemoved()) discard();
                 return;
             }
+            setPos(whipPull.target().getBoundingBox().getCenter());
+            setDeltaMovement(Vec3.ZERO);
+            return;
         }
         if (mode.isTethered()) setNoGravity(true);
         if (mode.isBoomerang()) {
@@ -204,7 +219,7 @@ public final class ToolProjectile extends ThrowableItemProjectile {
                 setDeltaMovement(target.normalize().scale(Math.min(1.025D, target.length())));
             }
             if (!level().isClientSide && carried.isEmpty()) {
-                level().getEntitiesOfClass(ItemEntity.class, getBoundingBox().inflate(0.6D), HookshotPull::canCollect).stream().findFirst().ifPresent(item -> {
+                level().getEntitiesOfClass(ItemEntity.class, getBoundingBox().inflate(0.6D), this::canCollect).stream().findFirst().ifPresent(item -> {
                     carried = item.getItem().copy();
                     item.discard();
                     entityData.set(RETURNING, true);
@@ -249,11 +264,15 @@ public final class ToolProjectile extends ThrowableItemProjectile {
                         || (pullingOwner && player.getBoundingBox().inflate(0.5D).contains(hookAnchor))
                         || distanceToSqr(player) > (configuredRange + 4.0D) * (configuredRange + 4.0D)
                         || !hookPull.tick(destination, pullingOwner ? 0.8D : 0.15D)) {
-                    if (target instanceof ItemEntity item && item.distanceToSqr(player) < 1.0D) {
+                    HookshotPull pull = hookPull;
+                    hookPull = null;
+                    pull.finish();
+                    if (target instanceof ItemEntity item && item.isAlive() && !item.isRemoved()
+                            && item.level() == level() && item.distanceToSqr(player) < 1.0D) {
                         item.setNoPickUpDelay();
                         item.playerTouch(player);
                     }
-                    retractHook();
+                    if (!isRemoved()) retractHook();
                 } else {
                     setPos(pullingOwner ? hookAnchor : target.getBoundingBox().getCenter());
                 }
@@ -277,6 +296,12 @@ public final class ToolProjectile extends ThrowableItemProjectile {
         }
     }
 
+    public void interruptHookPull(Player player) {
+        if (mode() == Mode.HOOKSHOT && hookPull != null && hookPull.target() == player && ownedBy(player)) {
+            retractHook();
+        }
+    }
+
     private void retractHook() {
         if (hookPull != null) { hookPull.finish(); hookPull = null; }
         entityData.set(ANCHORED, false);
@@ -285,8 +310,16 @@ public final class ToolProjectile extends ThrowableItemProjectile {
     }
 
     @Override public void remove(RemovalReason reason) {
-        if (hookPull != null) { hookPull.finish(); hookPull = null; }
-        if (whipPull != null) { whipPull.finish(); whipPull = null; }
+        HookshotPull activeHook = hookPull;
+        hookPull = null;
+        if (activeHook != null) activeHook.finish();
+        HookshotPull activeWhip = whipPull;
+        whipPull = null;
+        if (activeWhip != null) {
+            activeWhip.finish();
+            if (activeWhip.target() instanceof ItemEntity item && item.isAlive() && PuzzleControllerBlockEntity.isWhipKey(item))
+                PuzzleControllerBlockEntity.resetWhipKey(item);
+        }
         if (!level().isClientSide && isMagicWhip() && getOwner() instanceof Player player
                 && player.isUsingItem() && player.getUseItem().is(ZSSRegistries.getItem("magic_whip")))
             player.stopUsingItem();
@@ -297,13 +330,16 @@ public final class ToolProjectile extends ThrowableItemProjectile {
         super.remove(reason);
     }
 
+    private boolean canCollect(ItemEntity item) {
+        return HookshotPull.canCollect(item) && (mode() == Mode.WHIP || !PuzzleControllerBlockEntity.isWhipKey(item));
+    }
+
     @Override protected boolean canHitEntity(Entity entity) {
         if (entityData.get(RETURNING) || isAnchored() || hitEntities.contains(entity.getId())) return false;
-        if (entity instanceof ItemEntity item && !HookshotPull.canCollect(item)) return false;
-        if (mode() == Mode.HOOKSHOT && entity instanceof ItemEntity)
-            return entity != getOwner() && entity.isAlive() && !entity.isSpectator();
-        if (mode() == Mode.WHIP && entity instanceof ItemEntity)
-            return entity != getOwner() && entity.isAlive() && !entity.isSpectator();
+        if (entity instanceof ItemEntity item) {
+            if (!canCollect(item)) return false;
+            if (mode().isTethered()) return entity != getOwner() && !entity.isSpectator();
+        }
         return super.canHitEntity(entity);
     }
 
@@ -313,7 +349,7 @@ public final class ToolProjectile extends ThrowableItemProjectile {
     }
 
     @Override protected void onHitEntity(EntityHitResult hit) {
-        if (hit.getEntity() instanceof ItemEntity item && !HookshotPull.canCollect(item)) return;
+        if (hit.getEntity() instanceof ItemEntity item && !canCollect(item)) return;
         if (level().isClientSide || !hitEntities.add(hit.getEntity().getId())) return;
         Entity owner = getOwner();
         Mode mode = mode();
@@ -339,7 +375,8 @@ public final class ToolProjectile extends ThrowableItemProjectile {
             switch (mode) {
                 case FIRE -> living.setSecondsOnFire(5);
                 case ICE -> living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 2));
-                case LIGHTNING -> living.addEffect(new MobEffectInstance(ZSSRegistries.STUN.get(), 50, 0));
+                case LIGHTNING -> living.addEffect(new MobEffectInstance(ZSSRegistries.STUN.get(),
+                        zeldaswordskills_remastered.event.ZSSItemEvents.adjustShockStunDuration(living, 50), 0));
                 case SEED, NUT -> living.addEffect(new MobEffectInstance(ZSSRegistries.STUN.get(), mode == Mode.NUT ? 40 : 15));
                 default -> { }
             }
@@ -352,6 +389,8 @@ public final class ToolProjectile extends ThrowableItemProjectile {
                 creature.tryWhipLoot(player);
         } else if (mode == Mode.WHIP && hit.getEntity() instanceof ItemEntity item && getOwner() != null) {
             whipPull = new HookshotPull(item);
+            whipPullTicks = 0;
+            setPos(item.getBoundingBox().getCenter());
             setDeltaMovement(Vec3.ZERO);
             return;
         }
@@ -369,7 +408,9 @@ public final class ToolProjectile extends ThrowableItemProjectile {
                 var state = server.getBlockState(hit.getBlockPos());
                 boolean hookable = ToolBlockRules.canHook(state, hit.getDirection(), claw, multi);
                 if (hookable) {
-                    if (state.getBlock() instanceof ZSSBlockInteractions.Hookable target && target.hookBreaks(state, hit.getDirection()))
+                    if (state.is(ZSSRegistries.CERAMIC_JAR.get()))
+                        state.onProjectileHit(server, state, hit, this);
+                    else if (state.getBlock() instanceof ZSSBlockInteractions.Hookable target && target.hookBreaks(state, hit.getDirection()))
                         server.destroyBlock(hit.getBlockPos(), true, player);
                     setPos(hit.getLocation());
                     hookAnchor = hit.getLocation().add(Vec3.atLowerCornerOf(hit.getDirection().getNormal()).scale(0.05D));
@@ -379,7 +420,10 @@ public final class ToolProjectile extends ThrowableItemProjectile {
                     entityData.set(ANCHORED, true);
                     hasImpulse = true;
                 } else {
-                    if (!(state.getBlock() instanceof ZSSBlockInteractions.Hookable)
+                    if (state.getBlock() instanceof CrystalSwitch
+                            || state.getBlock() instanceof zeldaswordskills_remastered.block.PuzzleMechanismBlocks.AncientCrest) {
+                        state.onProjectileHit(server, state, hit, this);
+                    } else if (!(state.getBlock() instanceof ZSSBlockInteractions.Hookable)
                             && ToolBlockRules.hookBreaks(state, claw, multi) && player.mayBuild()
                             && server.mayInteract(player, hit.getBlockPos())
                             && state.getDestroySpeed(server, hit.getBlockPos()) >= 0
@@ -390,6 +434,13 @@ public final class ToolProjectile extends ThrowableItemProjectile {
                 }
             } else if (mode == Mode.WHIP && getOwner() instanceof net.minecraft.server.level.ServerPlayer player) {
                 boolean activated = ZSSBlockInteractions.activateWhip(server, hit.getBlockPos(), player, toolLevel);
+                if (!activated) {
+                    var hitState = server.getBlockState(hit.getBlockPos());
+                    if (hitState.is(Blocks.TARGET) || hitState.getBlock() instanceof zeldaswordskills_remastered.block.BombFlowerBlock) {
+                        hitState.onProjectileHit(server, hitState, hit, this);
+                        activated = true;
+                    }
+                }
                 if (!activated && toolLevel == 2 && player.isUsingItem()
                         && ToolBlockRules.canAttachWhip(server, hit.getBlockPos(), server.getBlockState(hit.getBlockPos()))) {
                     whipAnchorBlock = hit.getBlockPos().immutable();
@@ -399,6 +450,20 @@ public final class ToolProjectile extends ThrowableItemProjectile {
                     setDeltaMovement(Vec3.ZERO);
                     entityData.set(ANCHORED, true);
                     return;
+                }
+            } else if (mode.isBoomerang() || mode == Mode.SEED) {
+                var hitState = server.getBlockState(hit.getBlockPos());
+                if (hitState.is(Blocks.TARGET)
+                        || hitState.getBlock() instanceof zeldaswordskills_remastered.block.BombFlowerBlock
+                        || hitState.getBlock() instanceof CrystalSwitch
+                        || hitState.getBlock() instanceof zeldaswordskills_remastered.block.PuzzleMechanismBlocks.AncientCrest) {
+                    hitState.onProjectileHit(server, hitState, hit, this);
+                }
+            } else {
+                // Nuts and spells normally perform only their own impact effects.
+                var state = server.getBlockState(hit.getBlockPos());
+                if (state.getOptionalValue(CrystalSwitch.ANY_PROJECTILE).orElse(false)) {
+                    state.onProjectileHit(server, state, hit, this);
                 }
             }
             if (mode == Mode.ICE) {
@@ -420,7 +485,7 @@ public final class ToolProjectile extends ThrowableItemProjectile {
             Vec3 horizontal = getDeltaMovement().multiply(1.0D, 0.0D, 1.0D).normalize();
             for (Entity target : server.getEntities(getOwner(), new AABB(impact, impact).inflate(2.0D),
                     entity -> entity.isAlive() && !entity.isSpectator()
-                            && (entity instanceof LivingEntity || entity instanceof ItemEntity))) {
+                            && (entity instanceof LivingEntity || entity instanceof ItemEntity item && !PuzzleControllerBlockEntity.isWhipKey(item)))) {
                 // Vertical shots spread out from the impact instead of losing their horizontal push.
                 Vec3 direction = horizontal.lengthSqr() > 1.0E-8D ? horizontal
                         : target.position().subtract(impact).multiply(1.0D, 0.0D, 1.0D).normalize();

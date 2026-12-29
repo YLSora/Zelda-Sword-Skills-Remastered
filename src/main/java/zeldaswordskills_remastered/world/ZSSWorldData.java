@@ -15,8 +15,7 @@ import java.util.Map;
 
 public final class ZSSWorldData extends SavedData {
     private static final String DATA_NAME = ZeldaSwordSkills_Remastered.MOD_ID + "_world";
-    private long weatherSongCooldownUntil;
-    private long timeSongCooldownUntil;
+    private long gossipFairyCooldownUntil;
     private final Map<ResourceLocation, DungeonState> dungeons = new LinkedHashMap<>();
     private final Map<ResourceLocation, ProtectedTemple> peacefulForestTemples = new LinkedHashMap<>();
 
@@ -27,8 +26,7 @@ public final class ZSSWorldData extends SavedData {
 
     public static ZSSWorldData load(CompoundTag tag) {
         ZSSWorldData data = new ZSSWorldData();
-        data.weatherSongCooldownUntil = Math.max(0L, tag.getLong("weather_song_cooldown_until"));
-        data.timeSongCooldownUntil = Math.max(0L, tag.getLong("time_song_cooldown_until"));
+        data.gossipFairyCooldownUntil = Math.max(0L, tag.getLong("gossip_fairy_cooldown_until"));
         ListTag entries = tag.getList("dungeons", Tag.TAG_COMPOUND);
         for (int i = 0; i < entries.size(); i++) {
             CompoundTag entry = entries.getCompound(i);
@@ -55,8 +53,7 @@ public final class ZSSWorldData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag) {
         tag.putInt("version", 1);
-        tag.putLong("weather_song_cooldown_until", weatherSongCooldownUntil);
-        tag.putLong("time_song_cooldown_until", timeSongCooldownUntil);
+        tag.putLong("gossip_fairy_cooldown_until", gossipFairyCooldownUntil);
         ListTag entries = new ListTag();
         dungeons.forEach((id, state) -> {
             CompoundTag entry = new CompoundTag();
@@ -94,18 +91,12 @@ public final class ZSSWorldData extends SavedData {
                 temple.dimension().equals(level.dimension().location()) && temple.room().contains(pos.getCenter()));
     }
 
-    public long weatherSongCooldownUntil() { return weatherSongCooldownUntil; }
-    public long timeSongCooldownUntil() { return timeSongCooldownUntil; }
+    public long gossipFairyCooldownUntil() { return gossipFairyCooldownUntil; }
     public Map<ResourceLocation, DungeonState> dungeons() { return Map.copyOf(dungeons); }
     public DungeonState dungeonState(ResourceLocation id) { return dungeons.getOrDefault(id,new DungeonState(false,0L)); }
 
-    public void setWeatherSongCooldownUntil(long gameTime) {
-        weatherSongCooldownUntil = Math.max(0L, gameTime);
-        setDirty();
-    }
-
-    public void setTimeSongCooldownUntil(long gameTime) {
-        timeSongCooldownUntil = Math.max(0L, gameTime);
+    public void setGossipFairyCooldownUntil(long gameTime) {
+        gossipFairyCooldownUntil = Math.max(0L, gameTime);
         setDirty();
     }
 

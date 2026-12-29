@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "ash=false,open=false": {
+      "model": "zeldaswordskills_remastered:block/puzzle_gate"
+    },
+    "ash=false,open=true": {
+      "model": "zeldaswordskills_remastered:block/empty"
+    },
+    "ash=true,open=false": {
+      "model": "zeldaswordskills_remastered:block/settled_ash"
+    },
+    "ash=true,open=true": {
+      "model": "zeldaswordskills_remastered:block/empty"
+    }
+  }
+}

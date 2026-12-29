@@ -13,13 +13,16 @@ public final class ElementalDamage {
 
     public static Element from(DamageSource source) {
         if (source.is(net.minecraft.world.damagesource.DamageTypes.MOB_ATTACK)
-                && source.getDirectEntity() instanceof LegacyCreature creature) return switch (creature.kind()) {
-            case CHU_RED, KEESE_FIRE, BABA_FIRE -> Element.FIRE;
-            case CHU_BLUE, KEESE_ICE -> Element.ICE;
-            case CHU_YELLOW, KEESE_THUNDER -> Element.LIGHTNING;
-            case KEESE_CURSED -> Element.MAGIC;
-            default -> Element.NONE;
-        };
+                && source.getDirectEntity() instanceof LegacyCreature creature) {
+            if (creature instanceof ChuCreature chu && chu.isCharged()) return Element.LIGHTNING;
+            return switch (creature.kind()) {
+                case CHU_RED, KEESE_FIRE, BABA_FIRE -> Element.FIRE;
+                case CHU_BLUE, KEESE_ICE -> Element.ICE;
+                case CHU_YELLOW, KEESE_THUNDER -> Element.LIGHTNING;
+                case KEESE_CURSED -> Element.MAGIC;
+                default -> Element.NONE;
+            };
+        }
         var id = source.typeHolder().unwrapKey().filter(key -> key.location().getNamespace().equals(ZeldaSwordSkills_Remastered.MOD_ID))
                 .map(key -> key.location().getPath()).orElse("");
         switch (id) {

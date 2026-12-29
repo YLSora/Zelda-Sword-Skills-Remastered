@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "active=false,kind=hydro": {
+      "model": "zeldaswordskills_remastered:block/ancient_crest_hydro_off"
+    },
+    "active=false,kind=solar": {
+      "model": "zeldaswordskills_remastered:block/ancient_crest_solar_off"
+    },
+    "active=true,kind=hydro": {
+      "model": "zeldaswordskills_remastered:block/ancient_crest_hydro_on"
+    },
+    "active=true,kind=solar": {
+      "model": "zeldaswordskills_remastered:block/ancient_crest_solar_on"
+    }
+  }
+}

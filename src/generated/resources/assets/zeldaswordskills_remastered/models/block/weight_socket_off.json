@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "zeldaswordskills_remastered:block/weight_socket_bottom",
+    "side": "zeldaswordskills_remastered:block/weight_socket_side_off",
+    "top": "zeldaswordskills_remastered:block/weight_socket_top_off"
+  }
+}

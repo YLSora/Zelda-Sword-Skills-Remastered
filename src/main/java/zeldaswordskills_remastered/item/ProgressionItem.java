@@ -7,8 +7,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -58,7 +56,6 @@ public final class ProgressionItem extends Item {
             case LARGE_MAGIC -> magic(serverPlayer, Float.MAX_VALUE);
             case SKULLTULA_TOKEN -> false;
             case SMALL_HEART -> heal(serverPlayer, 2.0F);
-            case POWER_PIECE -> power(serverPlayer);
         };
     }
 
@@ -155,14 +152,6 @@ public final class ProgressionItem extends Item {
         return true;
     }
 
-    private static boolean power(ServerPlayer player) {
-        player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 600, 1));
-        player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 600, 0));
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 0));
-        player.getPersistentData().putLong("zss_power_piece_until", player.level().getGameTime() + 600L);
-        return true;
-    }
-
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         if (kind == Kind.SKILL_ORB) {
@@ -189,6 +178,6 @@ public final class ProgressionItem extends Item {
 
     public enum Kind {
         SKILL_ORB, HEART_PIECE, SKILL_WIPER, SMALL_MAGIC, LARGE_MAGIC,
-        SKULLTULA_TOKEN, SMALL_HEART, POWER_PIECE
+        SKULLTULA_TOKEN, SMALL_HEART
     }
 }

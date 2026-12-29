@@ -13,7 +13,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DirectionalBlock;
+import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -37,6 +39,8 @@ public final class InscriptionBlock extends BaseEntityBlock {
         super(properties); registerDefaultState(stateDefinition.any().setValue(FACING, Direction.UP));
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(FACING); }
+    @Override public BlockState rotate(BlockState state, Rotation rotation) { return state.setValue(FACING, rotation.rotate(state.getValue(FACING))); }
+    @Override public BlockState mirror(BlockState state, Mirror mirror) { return state.rotate(mirror.getRotation(state.getValue(FACING))); }
     @Override public RenderShape getRenderShape(BlockState state) { return RenderShape.MODEL; }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new StageNineBlockEntities.Inscription(pos, state); }
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) { return defaultBlockState().setValue(FACING, context.getClickedFace()); }
@@ -51,7 +55,8 @@ public final class InscriptionBlock extends BaseEntityBlock {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         if (!(level.getBlockEntity(pos) instanceof StageNineBlockEntities.Inscription inscription)) return InteractionResult.CONSUME;
         ItemStack held = player.getItemInHand(hand);
-        if (player.isShiftKeyDown() && held.is(ZSSRegistries.getItem("book_of_mudora"))) {
+        ItemStack other = player.getItemInHand(hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+        if (player.isShiftKeyDown() && (held.is(ZSSRegistries.getItem("book_of_mudora")) || other.is(ZSSRegistries.getItem("book_of_mudora")))) {
             var songs = new ArrayList<>(SongCatalog.all().keySet());
             int next = (songs.indexOf(inscription.songId()) + 1) % songs.size();
             boolean changed = inscription.setSong(player, songs.get(next));
@@ -59,10 +64,13 @@ public final class InscriptionBlock extends BaseEntityBlock {
                     ? "message.zeldaswordskills_remastered.inscription.changed" : "message.zeldaswordskills_remastered.inscription.denied"));
             return InteractionResult.CONSUME;
         }
-        if (held.getItem() instanceof InstrumentItem && player instanceof ServerPlayer serverPlayer) {
+        if ((held.getItem() instanceof InstrumentItem || other.getItem() instanceof InstrumentItem) && player instanceof ServerPlayer serverPlayer) {
             ZSSCapabilities.get(serverPlayer).ifPresent(data -> {
-                if (data.learnSong(inscription.songId()))
+                boolean learnedNew = data.learnSong(inscription.songId());
+                if (learnedNew) {
                     ZSSAdvancementService.songLearned(serverPlayer, inscription.songId(), data.songs().size());
+                    level.playSound(null, pos, ZSSRegistries.SECRET_MEDLEY.get(), net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
+                }
                 ZSSNetwork.syncPlayerData(serverPlayer);
                 serverPlayer.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.zeldaswordskills_remastered.inscription.learned",
                         net.minecraft.network.chat.Component.translatable("song.zeldaswordskills_remastered." + inscription.songId().getPath())));

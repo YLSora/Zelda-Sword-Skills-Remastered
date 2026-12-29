@@ -1,0 +1,8 @@
+{
+  "type": "zeldaswordskills_remastered:puzzle_chamber",
+  "theme": "bomb_chamber",
+  "biomes": "#zeldaswordskills_remastered:has_structure/bomb_chamber",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none"
+}

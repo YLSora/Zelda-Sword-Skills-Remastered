@@ -26,8 +26,27 @@ public final class FairyPoolStructure extends Structure {
         int x = context.chunkPos().getMiddleBlockX() - FairyPoolPiece.RADIUS;
         int z = context.chunkPos().getMiddleBlockZ() - FairyPoolPiece.RADIUS;
         int size = FairyPoolPiece.SIZE;
+
+        // Fast-reject non-matching biomes or steep/wet terrain on center + 4 corners before full footprint scan.
+        int probeLow = Integer.MAX_VALUE;
+        int probeHigh = Integer.MIN_VALUE;
+        int[] probeOffsets = {FairyPoolPiece.RADIUS, 0, size - 1};
+        for (int ox : probeOffsets) {
+            for (int oz : probeOffsets) {
+                int py = context.chunkGenerator().getBaseHeight(x + ox, z + oz, Heightmap.Types.OCEAN_FLOOR_WG,
+                        context.heightAccessor(), context.randomState()) - 1;
+                probeLow = Math.min(probeLow, py);
+                probeHigh = Math.max(probeHigh, py);
+                if (probeHigh - probeLow > 4) return Optional.empty();
+                var biome = context.biomeSource().getNoiseBiome((x + ox) >> 2, py >> 2, (z + oz) >> 2,
+                        context.randomState().sampler());
+                if (!biome.is(BiomeTags.IS_OVERWORLD) || !context.validBiome().test(biome)) return Optional.empty();
+            }
+        }
+
         int[] heights = new int[size * size];
-        NoiseColumn[] columns = new NoiseColumn[heights.length];
+        // Compact per-column natural-rock bitmask for depths [y - 13 .. y - 4] (10 bits, 1.25 KB total vs 625 retained NoiseColumns).
+        short[] foundationMasks = new short[heights.length];
         int low = Integer.MAX_VALUE;
         int high = Integer.MIN_VALUE;
         for (int dx = 0; dx < size; dx++) for (int dz = 0; dz < size; dz++) {
@@ -41,16 +60,26 @@ public final class FairyPoolStructure extends Structure {
             var biome = context.biomeSource().getNoiseBiome((x + dx) >> 2, y >> 2, (z + dz) >> 2,
                     context.randomState().sampler());
             if (!biome.is(BiomeTags.IS_OVERWORLD) || !context.validBiome().test(biome)) return Optional.empty();
-            columns[index] = context.chunkGenerator().getBaseColumn(x + dx, z + dz,
+            NoiseColumn col = context.chunkGenerator().getBaseColumn(x + dx, z + dz,
                     context.heightAccessor(), context.randomState());
-            if (!natural(columns[index].getBlock(y)) || !columns[index].getBlock(y + 1).isAir()) return Optional.empty();
+            if (!natural(col.getBlock(y)) || !col.getBlock(y + 1).isAir()) return Optional.empty();
+            int mask = 0;
+            for (int depth = 4; depth <= 13; depth++) {
+                if (natural(col.getBlock(y - depth))) mask |= (1 << (depth - 4));
+            }
+            foundationMasks[index] = (short) mask;
         }
         int waterY = low - 1;
         if (waterY - 8 <= context.heightAccessor().getMinBuildHeight()
                 || high + 4 >= context.heightAccessor().getMaxBuildHeight()) return Optional.empty();
-        // Inspect every foundation column, including caves beneath otherwise level terrain.
-        for (NoiseColumn column : columns) for (int y = waterY - 8; y <= waterY - 3; y++) {
-            if (!natural(column.getBlock(y))) return Optional.empty();
+        // Inspect every foundation column across [waterY - 8 .. waterY - 3] using the compact bitmask.
+        for (int i = 0; i < heights.length; i++) {
+            int y = heights[i];
+            int mask = foundationMasks[i] & 0xFFFF;
+            for (int cy = waterY - 8; cy <= waterY - 3; cy++) {
+                int depth = y - cy;
+                if (depth < 4 || depth > 13 || (mask & (1 << (depth - 4))) == 0) return Optional.empty();
+            }
         }
         BlockPos origin = new BlockPos(x, waterY, z);
         long seed = context.random().nextLong();

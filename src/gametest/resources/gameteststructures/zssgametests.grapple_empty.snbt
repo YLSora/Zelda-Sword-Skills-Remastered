@@ -1,0 +1,7 @@
+{
+  DataVersion: 3465,
+  size: [64, 48, 64],
+  palette: [{Name: "minecraft:air"}],
+  blocks: [],
+  entities: []
+}

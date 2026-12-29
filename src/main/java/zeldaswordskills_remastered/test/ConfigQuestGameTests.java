@@ -12,7 +12,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.MobSpawnType;
@@ -23,6 +25,7 @@ import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.fml.config.ConfigTracker;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
@@ -30,6 +33,7 @@ import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.capability.ZSSPlayerData;
 import zeldaswordskills_remastered.config.ZSSConfig;
 import zeldaswordskills_remastered.entity.CreatureSpawnRules;
+import zeldaswordskills_remastered.event.ZSSItemEvents;
 import zeldaswordskills_remastered.event.ZSSPlayerEvents;
 import zeldaswordskills_remastered.item.ProgressionItem;
 import zeldaswordskills_remastered.progression.AcquisitionService;
@@ -300,6 +304,68 @@ public final class ConfigQuestGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssConfigQuest", setupTicks = 45)
+    public static void maskShopStartsWithoutAnExistingTrader(GameTestHelper helper) {
+        var player = player(helper);
+        var data = data(player);
+        var hand = InteractionHand.MAIN_HAND;
+        var villager = helper.spawn(EntityType.VILLAGER, 2, 1, 2);
+        villager.setCustomName(Component.literal("hApPy MaSk SaLeSmAn"));
+        villager.setAge(-24000);
+        helper.assertTrue(!QuestService.interactVillager(player, villager, hand), "A child started the mask shop");
+        villager.setAge(0);
+        player.interactOn(villager, hand);
+        helper.assertTrue(!villager.isRemoved() && data.quests().get(ZSSContentIds.MASK_SHOP).state().equals(QuestStates.STARTED),
+                "The named villager must start the quest without converting");
+
+        var zelda = ZSSRegistries.ZELDA.get().create(helper.getLevel());
+        player.setItemInHand(hand, new ItemStack(ZSSRegistries.FAIRY_OCARINA.get()));
+        player.interactOn(zelda, hand);
+        data.setQuestProgress(ZSSContentIds.ZELDA_TALK, QuestStates.OCARINA_HELD, 0,
+                helper.getLevel().getGameTime() - 45L, Map.of());
+        QuestService.tick(player, data);
+        player.setItemInHand(hand, ItemStack.EMPTY);
+        player.interactOn(zelda, hand);
+        helper.assertTrue(count(player, "zeldas_letter") == 0, "Zelda gave a letter before the Wisdom Pendant");
+        player.setItemInHand(hand, new ItemStack(ZSSRegistries.PENDANT_WISDOM.get()));
+        player.interactOn(zelda, hand);
+        player.interactOn(zelda, hand);
+        player.interactOn(zelda, hand);
+        helper.assertTrue(count(player, "zeldas_letter") == 1 && player.getMainHandItem().is(ZSSRegistries.getItem("zeldas_letter")),
+                "The first pendant and shop introduction should unlock exactly one letter");
+        player.interactOn(villager, hand);
+        helper.assertTrue(!villager.isRemoved() && count(player, "zeldas_letter") == 1, "A hint consumed the letter");
+        player.attack(villager);
+        var traders = helper.getLevel().getEntitiesOfClass(zeldaswordskills_remastered.entity.npc.QuestNpc.class,
+                villager.getBoundingBox().inflate(1), npc -> npc.getType() == ZSSRegistries.MASK_TRADER.get());
+        helper.assertTrue(villager.isRemoved() && traders.size() == 1 && count(player, "zeldas_letter") == 0
+                        && data.quests().get(ZSSContentIds.MASK_SHOP).state().equals(QuestStates.COMPLETE),
+                "Handing over the letter failed to open the first mask shop");
+        var trader = traders.get(0);
+        player.interactOn(trader, hand);
+        helper.assertTrue(count(player, "keaton_mask") == 1 && data.borrowedMask().isPresent(),
+                "The new shop did not start mask sales");
+
+        var secondShop = helper.spawn(EntityType.VILLAGER, 3, 1, 2);
+        secondShop.setCustomName(Component.literal("面具商人"));
+        player.setItemInHand(hand, new ItemStack(ZSSRegistries.getItem("zeldas_letter")));
+        player.attack(secondShop);
+        helper.assertTrue(secondShop.isRemoved() && player.getMainHandItem().isEmpty()
+                        && data.quests().get(ZSSContentIds.MASK_SALES).state().equals(QuestStates.BORROWED),
+                "A second shop lost an outstanding mask sale");
+
+        var other = player(helper);
+        other.setItemInHand(hand, new ItemStack(ZSSRegistries.getItem("zeldas_letter")));
+        float health = trader.getHealth();
+        other.attack(trader);
+        helper.assertTrue(trader.getHealth() == health && other.getMainHandItem().isEmpty()
+                        && data(other).quests().get(ZSSContentIds.MASK_SALES).state().equals(QuestStates.STARTED)
+                        && data.quests().get(ZSSContentIds.MASK_SALES).state().equals(QuestStates.BORROWED),
+                "Handing a letter to an existing trader damaged it or changed another player's sales");
+        trader.discard();
+        helper.succeed();
+    }
+
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssConfigQuest")
     public static void inventoryHeartsHealInsteadOfRemainingInSlots(GameTestHelper helper) {
         FakePlayer player = player(helper);
@@ -400,7 +466,7 @@ public final class ConfigQuestGameTests {
         helper.assertTrue(clone.skulltulaTokens() == 100 && clone.skulltulaTrades() == 10,
                 "Death lost token collection or reward history");
         Villager another = EntityType.VILLAGER.create(helper.getLevel());
-        another.setCustomName(Component.literal("Cursed Man"));
+        another.setCustomName(Component.literal("诅咒之人"));
         QuestService.interactVillager(player, another, InteractionHand.MAIN_HAND);
         helper.assertTrue(data.skulltulaTrades() == 10 && player.getInventory().countItem(Items.EMERALD) == 64,
                 "Another Cursed Man repeated a claimed reward");
@@ -422,6 +488,45 @@ public final class ConfigQuestGameTests {
     }
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssConfigQuest")
+    public static void goronBootsFromCursedManCompleteTheFireproofSet(GameTestHelper helper) {
+        var player = player(helper);
+        var data = data(player);
+        var villager = EntityType.VILLAGER.create(helper.getLevel());
+        villager.setCustomName(Component.literal("诅咒之人"));
+        var boots = ZSSRegistries.getItem("goron_tunic_boots");
+        data.addSkulltulaTokens(20);
+        QuestService.interactVillager(player, villager, InteractionHand.MAIN_HAND);
+        var beforeArmor = data.save();
+        player.getRandom().setSeed(0x6070L);
+        for (int roll = 0; roll < 200; roll++) {
+            data.load(beforeArmor);
+            player.getInventory().clearContent();
+            QuestService.interactVillager(player, villager, InteractionHand.MAIN_HAND);
+            if (player.getMainHandItem().is(boots)) break;
+        }
+        helper.assertTrue(player.getMainHandItem().is(boots), "Goron Boots unavailable from the armor milestone");
+        boots.use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(player.getItemBySlot(EquipmentSlot.FEET).is(boots), "Goron Boots did not equip in the feet slot");
+        player.setSecondsOnFire(5);
+        var tick = new TickEvent.PlayerTickEvent(TickEvent.Phase.END, player);
+        player.tickCount = 4;
+        ZSSItemEvents.tick(tick);
+        helper.assertTrue(player.hasEffect(MobEffects.FIRE_RESISTANCE) && player.isOnFire(),
+                "Goron Boots alone should grant fire resistance without putting out flames");
+        player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(ZSSRegistries.getItem("goron_tunic_chestplate")));
+        player.setItemSlot(EquipmentSlot.LEGS, new ItemStack(ZSSRegistries.getItem("goron_tunic_leggings")));
+        player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ZSSRegistries.getItem("goron_mask")));
+        player.tickCount = 8;
+        ZSSItemEvents.tick(tick);
+        helper.assertTrue(player.isOnFire(), "Goron Mask counted as the tunic helmet");
+        player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ZSSRegistries.getItem("goron_tunic_helmet")));
+        player.tickCount = 12;
+        ZSSItemEvents.tick(tick);
+        helper.assertTrue(!player.isOnFire(), "The complete Goron tunic did not extinguish the player");
+        helper.succeed();
+    }
+
+    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssConfigQuest")
     public static void cursedManRecurringRewardsAndItemBoundaries(GameTestHelper helper) {
         FakePlayer player = player(helper);
         ZSSPlayerData data = data(player);
@@ -431,7 +536,7 @@ public final class ConfigQuestGameTests {
         helper.assertTrue(!QuestService.attackForTrade(player, villager)
                         && !QuestService.interactVillager(player, villager, InteractionHand.MAIN_HAND),
                 "Ordinary villager accepted quest tokens");
-        villager.setCustomName(Component.literal("Cursed Man"));
+        villager.setCustomName(Component.literal("cUrSeD mAn"));
         villager.setAge(-24000);
         helper.assertTrue(!QuestService.attackForTrade(player, villager), "Baby accepted quest tokens");
         villager.setAge(0);
@@ -539,12 +644,54 @@ public final class ConfigQuestGameTests {
                 if (loot.is(ZSSRegistries.getItem("small_heart"))) hearts += loot.getCount();
             }
         }
-        helper.assertTrue(tokens >= 150 && tokens <= 250, "Normal Skulltula token rate differs from 2%: " + tokens);
+        helper.assertTrue(tokens >= 880 && tokens <= 1120, "Normal Skulltula token rate differs from 10%: " + tokens);
         helper.assertTrue(hearts >= 4700 && hearts <= 5300, "Token pool changed the existing heart drops: " + hearts);
         for (long seed = 1; seed <= 100; seed++) {
             var drops = gold.getRandomItems(params, seed);
             helper.assertTrue(drops.size() == 1 && drops.get(0).is(ZSSRegistries.getItem("skulltula_token"))
                     && drops.get(0).getCount() == 1, "Gold Skulltula no longer drops exactly one token");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssConfigQuest")
+    public static void clientMagicBarConfigSpecDefaultsAndValues(GameTestHelper helper) {
+        CommentedConfig clientConfig = CommentedConfig.inMemory();
+        ZSSConfig.CLIENT_SPEC.correct(clientConfig);
+        ZSSConfig.CLIENT_SPEC.setConfig(clientConfig);
+        try {
+            helper.assertTrue(ZSSConfig.CLIENT.magicBarDisplayMode.get() == zeldaswordskills_remastered.config.MagicBarDisplayMode.ALWAYS,
+                    "Default magicBarDisplayMode should be ALWAYS");
+            helper.assertTrue(ZSSConfig.CLIENT.magicBarTextMode.get() == zeldaswordskills_remastered.config.MagicBarTextMode.BELOW,
+                    "Default magicBarTextMode should be BELOW");
+            helper.assertTrue(ZSSConfig.CLIENT.magicBarPosition.get() == zeldaswordskills_remastered.config.MagicBarPosition.TOP_LEFT,
+                    "Default magicBarPosition should be TOP_LEFT");
+            helper.assertTrue(Math.abs(ZSSConfig.CLIENT.magicBarScale.get() - 1.0D) < 1.0E-6D,
+                    "Default magicBarScale should be 1.0");
+            for (var display : zeldaswordskills_remastered.config.MagicBarDisplayMode.values()) {
+                ZSSConfig.CLIENT.magicBarDisplayMode.set(display);
+                helper.assertTrue(ZSSConfig.CLIENT.magicBarDisplayMode.get() == display,
+                        "Client config could not store magicBarDisplayMode: " + display);
+            }
+            for (var textMode : zeldaswordskills_remastered.config.MagicBarTextMode.values()) {
+                ZSSConfig.CLIENT.magicBarTextMode.set(textMode);
+                helper.assertTrue(ZSSConfig.CLIENT.magicBarTextMode.get() == textMode,
+                        "Client config could not store magicBarTextMode: " + textMode);
+            }
+            for (var pos : zeldaswordskills_remastered.config.MagicBarPosition.values()) {
+                ZSSConfig.CLIENT.magicBarPosition.set(pos);
+                helper.assertTrue(ZSSConfig.CLIENT.magicBarPosition.get() == pos,
+                        "Client config could not store magicBarPosition: " + pos);
+            }
+            ZSSConfig.CLIENT.magicBarCustomX.set(0.75D);
+            ZSSConfig.CLIENT.magicBarCustomY.set(0.25D);
+            ZSSConfig.CLIENT.magicBarScale.set(1.5D);
+            helper.assertTrue(ZSSConfig.CLIENT.magicBarCustomX.get() == 0.75D
+                            && ZSSConfig.CLIENT.magicBarCustomY.get() == 0.25D
+                            && ZSSConfig.CLIENT.magicBarScale.get() == 1.5D,
+                    "Client custom magic bar coordinates or scale did not round-trip");
+        } finally {
+            ZSSConfig.CLIENT_SPEC.setConfig(null);
         }
         helper.succeed();
     }
@@ -565,7 +712,7 @@ public final class ConfigQuestGameTests {
     private static int countCursedArmor(FakePlayer player) {
         return java.util.stream.Stream.of(
                 "hero_tunic_helmet", "hero_tunic_chestplate", "hero_tunic_leggings", "hero_tunic_boots",
-                "goron_tunic_helmet", "goron_tunic_chestplate", "goron_tunic_leggings",
+                "goron_tunic_helmet", "goron_tunic_chestplate", "goron_tunic_leggings", "goron_tunic_boots",
                 "zora_tunic_helmet", "zora_tunic_chestplate", "zora_tunic_leggings", "zora_tunic_boots")
                 .mapToInt(item -> count(player, item)).sum();
     }

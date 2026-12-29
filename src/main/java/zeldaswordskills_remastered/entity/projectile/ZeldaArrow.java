@@ -13,8 +13,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions;
 import zeldaswordskills_remastered.item.ZeldaCombatItems;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.entity.ElementalDamage;
@@ -47,6 +50,21 @@ public final class ZeldaArrow extends AbstractArrow {
     }
 
     @Override
+    public void tick() {
+        if (level() instanceof ServerLevel server && isBombArrow()) {
+            if (kind() != ZeldaCombatItems.ArrowKind.WATER_BOMB && ZSSBombExplosion.inWater(server, position())) {
+                discard();
+                return;
+            }
+            if (server.dimension() == Level.NETHER) {
+                detonate(this, position(), entityData.get(KIND));
+                return;
+            }
+        }
+        super.tick();
+    }
+
+    @Override
     protected void onHitEntity(EntityHitResult hit) {
         ElementalDamage.Element element = elementalKind();
         if (element == ElementalDamage.Element.NONE) {
@@ -76,7 +94,7 @@ public final class ZeldaArrow extends AbstractArrow {
         if (hit instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof DarknutCreature darknut
                 && darknut.reflectBodyProjectile(this, entityHit.getLocation())) return;
         if (isBombArrow()) {
-            if (!level().isClientSide) explode();
+            detonate(this, hit, entityData.get(KIND));
             return;
         }
         super.onHit(hit);
@@ -92,25 +110,38 @@ public final class ZeldaArrow extends AbstractArrow {
     }
 
     private boolean isBombArrow() {
-        return kind() == ZeldaCombatItems.ArrowKind.BOMB || kind() == ZeldaCombatItems.ArrowKind.FIRE_BOMB
-                || kind() == ZeldaCombatItems.ArrowKind.WATER_BOMB;
+        return switch (kind()) {
+            case BOMB, FIRE_BOMB, WATER_BOMB -> true;
+            default -> false;
+        };
     }
 
-    private void explode() {
-        if (!(level() instanceof ServerLevel server)) {
-            discard();
+    /** Also used by the impact event for arrows tagged by other items. */
+    public static void detonate(AbstractArrow arrow, HitResult hit, String kind) {
+        Vec3 blast = hit.getLocation();
+        if (hit instanceof BlockHitResult blockHit) {
+            // Start blast rays on the struck face's outside, even at whole block coordinates.
+            blast = blast.add(Vec3.atLowerCornerOf(blockHit.getDirection().getNormal()).scale(0.001D));
+        }
+        detonate(arrow, blast, kind);
+    }
+
+    private static void detonate(AbstractArrow arrow, Vec3 blast, String kind) {
+        if (!(arrow.level() instanceof ServerLevel server) || arrow.isRemoved()) return;
+        if (!kind.equals("water_bomb") && ZSSBombExplosion.inWater(server, blast)) {
+            arrow.discard();
             return;
         }
-        boolean fire = kind() == ZeldaCombatItems.ArrowKind.FIRE_BOMB;
-        server.explode(this, getX(), getY(), getZ(), fire ? 3.5F : 3.0F, fire, Level.ExplosionInteraction.TNT);
-        if (kind() == ZeldaCombatItems.ArrowKind.WATER_BOMB) {
-            net.minecraft.core.BlockPos center = blockPosition();
-            net.minecraft.core.BlockPos.betweenClosed(center.offset(-3, -2, -3), center.offset(3, 2, 3))
-                    .forEach(pos -> {
-                        if (server.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.FIRE)) server.removeBlock(pos, false);
-                    });
-        }
-        discard();
+        ZSSBlockInteractions.ExplosionKind explosionKind = switch (kind) {
+            case "fire_bomb" -> ZSSBlockInteractions.ExplosionKind.FIRE_BOMB;
+            case "water_bomb" -> ZSSBlockInteractions.ExplosionKind.WATER_BOMB;
+            default -> ZSSBlockInteractions.ExplosionKind.BOMB;
+        };
+        boolean fire = explosionKind == ZSSBlockInteractions.ExplosionKind.FIRE_BOMB;
+        ZSSBombExplosion.explode(server, arrow,
+                arrow.getOwner() instanceof net.minecraft.server.level.ServerPlayer player ? player : null,
+                blast.x, blast.y, blast.z, fire ? 4.0F : 3.5F, explosionKind, fire, true, Level.ExplosionInteraction.TNT);
+        arrow.discard();
     }
 
     @Override protected ItemStack getPickupItem() {

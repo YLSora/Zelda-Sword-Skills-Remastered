@@ -23,6 +23,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SwordItem;
+import zeldaswordskills_remastered.item.HoverBoots;
 import net.minecraft.world.phys.Vec3;
 import zeldaswordskills_remastered.capability.ZSSPlayerData;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
@@ -205,9 +206,8 @@ public final class FlashAssault {
             AdvancedSwordSkills.endParryGuard(player, data);
             state.dashStart = player.position();
             state.dashDestination = rearPosition(target, player);
-            var ground = player.getOnPos();
-            double drag = player.isInWater() ? 0.8D : player.isInLava() ? 0.5D : player.onGround()
-                    ? player.level().getBlockState(ground).getFriction(player.level(), ground, player) * 0.91F : 0.91F;
+            double drag = player.isInWater() ? 0.8D : player.isInLava() ? 0.5D : player.onGround() || HoverBoots.hovering(player)
+                    ? HoverBoots.friction(player) * 0.91F : 0.91F;
             Vec3 horizontalImpulse = FlashAssaultMovement.impulse(state.dashStart, state.dashDestination, drag);
             Vec3 impulse = new Vec3(horizontalImpulse.x, player.getDeltaMovement().y, horizontalImpulse.z);
             player.setDeltaMovement(impulse);
@@ -332,8 +332,7 @@ public final class FlashAssault {
         if (state.nextHit >= state.hits || !target.isAlive()) {
             if (hit && target.isAlive()) {
                 AdvancedSwordSkills.releaseParryHold(target);
-                var pos = target.getOnPos();
-                float friction = target.level().getBlockState(pos).getFriction(target.level(), pos, target);
+                float friction = HoverBoots.friction(target);
                 Vec3 away = target.position().subtract(player.position());
                 if (away.horizontalDistanceSqr() < 1.0E-6D) away = player.getLookAngle();
                 target.setDeltaMovement(0.0D, motion.y, 0.0D);

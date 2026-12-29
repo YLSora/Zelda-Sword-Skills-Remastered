@@ -1,7 +1,10 @@
 {
   "variants": {
-    "": {
+    "nether_bricks=false": {
       "model": "zeldaswordskills_remastered:block/quake_stone_cobble"
+    },
+    "nether_bricks=true": {
+      "model": "zeldaswordskills_remastered:block/secret_stone_nether_bricks_cracked"
     }
   }
 }

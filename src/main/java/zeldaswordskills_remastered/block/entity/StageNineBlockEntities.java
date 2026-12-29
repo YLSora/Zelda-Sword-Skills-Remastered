@@ -7,6 +7,9 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -17,6 +20,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerLevel;
 import org.jetbrains.annotations.Nullable;
 import zeldaswordskills_remastered.block.CeramicJarBlock;
+import zeldaswordskills_remastered.capability.ZSSCapabilities;
+import zeldaswordskills_remastered.data.DungeonLootTables;
 import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.song.SongCatalog;
@@ -57,6 +62,16 @@ public final class StageNineBlockEntities {
 
         public ItemStack takeJarContents() { return removeItemNoUpdate(0); }
         public void setJarContents(ItemStack stack) { setItem(0, stack); }
+        public void prepareJarLoot(@Nullable Entity breaker) {
+            if (!DungeonLootTables.JAR.equals(lootTable) || !(breaker instanceof ServerPlayer player)
+                    || !ZSSCapabilities.get(player).map(data -> data.currentMagic() < data.maxMagic()).orElse(false)) return;
+            // Give the small magic jar one equal share alongside the six original outcomes.
+            var random = lootTableSeed == 0L ? player.getRandom() : RandomSource.create(lootTableSeed);
+            if (random.nextInt(7) == 0) {
+                clearContent();
+                setJarContents(new ItemStack(ZSSRegistries.getItem("small_magic_jar")));
+            }
+        }
         public void dropContents() {
             if (!(level instanceof ServerLevel)) return;
             for (int slot = 0; slot < getContainerSize(); slot++) {
@@ -346,24 +361,21 @@ public final class StageNineBlockEntities {
         public static final int MAX_MESSAGE_LENGTH = 192;
         private String message = "";
         private UUID owner;
-        private long nextFairySpawn;
         public GossipStone(BlockPos pos, BlockState state) { super(ZSSRegistries.GOSSIP_STONE_BLOCK_ENTITY.get(), pos, state); }
         public String message() { return message.isBlank() ? "message.zeldaswordskills_remastered.gossip.default" : message; }
         public Optional<UUID> owner() { return Optional.ofNullable(owner); }
-        public long nextFairySpawn() { return nextFairySpawn; }
         public boolean setMessage(Player editor, String value) {
             if (value == null || value.length() > MAX_MESSAGE_LENGTH || !mayEdit(editor)) return false;
             if (owner == null) owner = editor.getUUID();
             message = value; sync(); return true;
         }
         public boolean mayEdit(Player player) { return player.hasPermissions(2) || owner == null || owner.equals(player.getUUID()); }
-        public void setNextFairySpawn(long gameTime) { nextFairySpawn = Math.max(0, gameTime); sync(); }
         @Override protected void saveAdditional(CompoundTag tag) {
-            super.saveAdditional(tag); tag.putString("message", message); tag.putLong("next_fairy_spawn", nextFairySpawn);
+            super.saveAdditional(tag); tag.putString("message", message);
             if (owner != null) tag.putUUID("owner", owner);
         }
         @Override public void load(CompoundTag tag) {
-            super.load(tag); message = tag.getString("message"); nextFairySpawn = Math.max(0, tag.getLong("next_fairy_spawn"));
+            super.load(tag); message = tag.getString("message");
             owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
         }
     }

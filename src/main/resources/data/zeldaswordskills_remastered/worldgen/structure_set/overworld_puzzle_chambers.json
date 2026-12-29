@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {"structure": "zeldaswordskills_remastered:bomb_chamber", "weight": 3},
+    {"structure": "zeldaswordskills_remastered:time_corridor", "weight": 2},
+    {"structure": "zeldaswordskills_remastered:strength_trial", "weight": 3}
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 20,
+    "separation": 9,
+    "salt": 482917361,
+    "spread_type": "linear"
+  }
+}

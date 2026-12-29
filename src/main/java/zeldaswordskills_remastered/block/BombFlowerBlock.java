@@ -48,8 +48,15 @@ public final class BombFlowerBlock extends BushBlock implements ZSSBlockInteract
         return false;
     }
     @Override public boolean isRandomlyTicking(BlockState state) { return true; }
+    private static boolean onDungeonPlinth(ServerLevel level, BlockPos pos) {
+        BlockState support = level.getBlockState(pos.below());
+        return support.getBlock() instanceof MechanismBlocks.SecretStone
+                && support.getValue(MechanismBlocks.SecretStone.UNBREAKABLE);
+    }
     @Override public void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         int age = state.getValue(AGE);
+        // Puzzle flowers stay ripe until used. Leave wild growth and decay unchanged.
+        if (onDungeonPlinth(level, pos) && (age == 3 || level.getBlockTicks().hasScheduledTick(pos, this))) return;
         if (age < 3 && random.nextInt(6) == 0) level.setBlock(pos, state.setValue(AGE, age + 1), Block.UPDATE_CLIENTS);
         else if (age == 3 && random.nextInt(16) == 0) level.setBlock(pos, defaultBlockState(), Block.UPDATE_ALL);
     }
@@ -58,6 +65,9 @@ public final class BombFlowerBlock extends BushBlock implements ZSSBlockInteract
         if (!level.isClientSide) {
             player.setItemInHand(hand, new ItemStack(ZSSRegistries.getItem("standard_bomb")));
             level.setBlock(pos, defaultBlockState(), Block.UPDATE_ALL);
+            if (level instanceof ServerLevel server && onDungeonPlinth(server, pos)) {
+                server.scheduleTick(pos, this, 20 * 15);
+            }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
@@ -75,9 +85,12 @@ public final class BombFlowerBlock extends BushBlock implements ZSSBlockInteract
     }
     @Override public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (state.getValue(AGE) == 3) explode(level, pos);
+        else if (onDungeonPlinth(level, pos)) level.setBlock(pos, state.setValue(AGE, 3), Block.UPDATE_ALL);
     }
     private void explode(ServerLevel level, BlockPos pos) {
         level.removeBlock(pos, false);
-        level.explode(null, pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, 3F, Level.ExplosionInteraction.BLOCK);
+        zeldaswordskills_remastered.entity.projectile.ZSSBombExplosion.explode(
+                level, null, null, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
+                4.0F, ZSSBlockInteractions.ExplosionKind.BOMB_FLOWER, false, true, Level.ExplosionInteraction.BLOCK);
     }
 }

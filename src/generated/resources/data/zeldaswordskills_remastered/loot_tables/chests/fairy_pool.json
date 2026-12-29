@@ -42,19 +42,7 @@
         },
         {
           "type": "minecraft:loot_table",
-          "name": "zeldaswordskills_remastered:chests/pools/fairy_rewards/peg_rusty"
-        },
-        {
-          "type": "minecraft:loot_table",
-          "name": "zeldaswordskills_remastered:chests/pools/fairy_rewards/heavy_block"
-        },
-        {
-          "type": "minecraft:loot_table",
           "name": "zeldaswordskills_remastered:chests/pools/fairy_rewards/time_block"
-        },
-        {
-          "type": "minecraft:loot_table",
-          "name": "zeldaswordskills_remastered:chests/pools/fairy_rewards/quake_stone"
         },
         {
           "type": "minecraft:loot_table",

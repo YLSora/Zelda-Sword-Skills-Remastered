@@ -1,0 +1,8 @@
+{
+  "type": "zeldaswordskills_remastered:puzzle_chamber",
+  "theme": "magma_vault",
+  "biomes": "#zeldaswordskills_remastered:has_structure/magma_vault",
+  "step": "underground_decoration",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none"
+}

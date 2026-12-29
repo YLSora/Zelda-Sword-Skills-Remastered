@@ -28,6 +28,7 @@ import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.song.SongDefinition;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public final class QuestService {
@@ -43,7 +44,7 @@ public final class QuestService {
             new MaskTrade("bunny_hood", 1, 64));
 
     private static final List<BiggoronTrade> BIGGORON_TRADES = List.of(
-            new BiggoronTrade("tentacle", "pocket_egg", "Talon", VillagerProfession.FARMER, true, false),
+            new BiggoronTrade("tentacle", "pocket_egg", "Talon", VillagerProfession.FARMER, false, false),
             new BiggoronTrade("pocket_egg", "cojiro", "Cucco Lady", VillagerProfession.FARMER, false, false),
             new BiggoronTrade("cojiro", "odd_mushroom", "Grog", VillagerProfession.BUTCHER, false, false),
             new BiggoronTrade("odd_mushroom", "odd_potion", "Old Hag", VillagerProfession.LIBRARIAN, false, false),
@@ -176,11 +177,14 @@ public final class QuestService {
         final boolean[] handled = {false};
         ZSSCapabilities.get(player).ifPresent(data -> {
             initialize(player, data);
-            if (isCursedMan(villager) && interactCursedMan(player, data, hand)
+            if (isMaskShopVillager(villager)) {
+                promptMaskShop(player, data);
+                handled[0] = true;
+            } else if (isCursedMan(villager) && interactCursedMan(player, data, hand)
                     || teachNamedSong(player, data, villager, hand)
                     || tryConvertZelda(player, data, villager, hand)
                     || tryConvertBarnes(player, villager, hand)
-                    || tryConvertMaskShop(player, data, villager, hand)
+                    || tryRecruitShopkeeper(player, data, villager, hand)
                     || trySellMask(player, data, villager, hand)) {
                 handled[0] = true;
             } else if (isBiggoronTarget(villager)) {
@@ -191,34 +195,57 @@ public final class QuestService {
         return handled[0];
     }
 
-    /** Returns whether an instrument interaction should be handled by ZSS instead of vanilla trading. */
-    public static boolean isNamedSongTeacher(Villager villager, ItemStack held) {
-        if (!(held.getItem() instanceof InstrumentItem) || !villager.hasCustomName()) return false;
-        return switch (villager.getCustomName().getString()) {
-            case "Impa", "英帕", "Malon", "玛隆", "Saria", "萨莉亚",
-                    "Guru-Guru", "咕噜咕噜", "Scarecrow", "稻草人" -> true;
-            default -> false;
+    // Name tags are shared by the client and server. Keep the original spelling for display.
+    private static String npcName(Entity entity) {
+        if (!entity.hasCustomName()) return "";
+        String name = entity.getCustomName().getString().toLowerCase(Locale.ROOT);
+        return switch (name) {
+            case "大哥隆" -> "biggoron";
+            case "塞尔达", "塞尔达公主", "princess zelda" -> "zelda";
+            case "巴恩斯" -> "barnes";
+            case "面具商人", "快乐面具商人", "happy mask salesman" -> "mask salesman";
+            case "奥卡" -> "orca";
+            case "诅咒之人" -> "cursed man";
+            case "达鲁尼亚" -> "darunia";
+            case "英帕" -> "impa";
+            case "玛隆" -> "malon";
+            case "莎莉亚", "萨莉亚" -> "saria";
+            case "古鲁古鲁", "咕噜咕噜", "guru guru" -> "guru-guru";
+            case "稻草人" -> "scarecrow";
+            case "泰荣", "泰隆", "塔隆" -> "talon";
+            case "咕咕鸡姐姐", "养鸡小姐" -> "cucco lady";
+            case "木匠儿子", "盗猎者", "格罗格" -> "grog";
+            case "老婆婆", "药铺的老婆婆" -> "old hag";
+            case "木匠师傅", "穆托" -> "mutoh";
+            case "卓拉王" -> "king zora";
+            case "湖畔博士", "湖畔研究所的博士", "湖畔科学家" -> "lake scientist";
+            default -> name;
         };
     }
 
-    private static boolean teachNamedSong(ServerPlayer player, ZSSPlayerData data, Villager villager, InteractionHand hand) {
-        if (!isNamedSongTeacher(villager, player.getItemInHand(hand))) return false;
-        String name = villager.hasCustomName() ? villager.getCustomName().getString() : "";
-        ResourceLocation song = switch (name) {
-            case "Impa", "英帕" -> ZSSContentIds.LULLABY;
-            case "Malon", "玛隆" -> ZSSContentIds.EPONA;
-            case "Saria", "萨莉亚" -> ZSSContentIds.SARIA;
-            case "Guru-Guru", "咕噜咕噜" -> ZSSContentIds.STORMS;
+    private static ResourceLocation namedSong(Villager villager, ItemStack held) {
+        if (!(held.getItem() instanceof InstrumentItem)) return null;
+        return switch (npcName(villager)) {
+            case "impa" -> ZSSContentIds.LULLABY;
+            case "malon" -> ZSSContentIds.EPONA;
+            case "saria" -> ZSSContentIds.SARIA;
+            case "guru-guru" -> ZSSContentIds.STORMS;
+            case "scarecrow" -> ZSSContentIds.SCARECROW;
             default -> null;
         };
-        if (song == null && (name.equals("Scarecrow") || name.equals("稻草人"))) {
-            if (data.scarecrowNotes().isEmpty()) {
-                player.sendSystemMessage(Component.literal("请先在稻草人处记录旋律，再向稻草人学习稻草人之歌。"));
-                return true;
-            }
-            song = ZSSContentIds.SCARECROW;
-        }
+    }
+
+    public static boolean isNamedSongTeacher(Villager villager, ItemStack held) {
+        return namedSong(villager, held) != null;
+    }
+
+    private static boolean teachNamedSong(ServerPlayer player, ZSSPlayerData data, Villager villager, InteractionHand hand) {
+        ResourceLocation song = namedSong(villager, player.getItemInHand(hand));
         if (song == null) return false;
+        if (song.equals(ZSSContentIds.SCARECROW) && data.scarecrowNotes().isEmpty()) {
+            player.sendSystemMessage(Component.literal("请先在稻草人处记录旋律，再向稻草人学习稻草人之歌。"));
+            return true;
+        }
         boolean learned = data.learnSong(song);
         if (learned) ZSSAdvancementService.songLearned(player, song, data.songs().size());
         sync(player);
@@ -232,6 +259,19 @@ public final class QuestService {
         final boolean[] handled = {false};
         ZSSCapabilities.get(player).ifPresent(data -> {
             initialize(player, data);
+            ItemStack letter = player.getMainHandItem();
+            if (isItem(letter, "zeldas_letter")) {
+                if (target instanceof Villager villager && isMaskShopVillager(villager)) {
+                    convertMaskShop(player, data, villager, letter);
+                    handled[0] = true;
+                    return;
+                }
+                if (target instanceof QuestNpc npc && npc.role() == QuestNpc.Role.MASK_TRADER) {
+                    if (!complete(data, ZSSContentIds.MASK_SHOP)) openMaskShop(player, data, letter);
+                    handled[0] = true;
+                    return;
+                }
+            }
             if (target instanceof Villager villager && isCursedMan(villager)) {
                 interactCursedMan(player, data, InteractionHand.MAIN_HAND);
                 handled[0] = true;
@@ -401,20 +441,26 @@ public final class QuestService {
         return true;
     }
 
-    private static void interactMaskTrader(ServerPlayer player, ZSSPlayerData data, QuestNpc trader, InteractionHand hand) {
-        long now = player.level().getGameTime();
-        ZSSPlayerData.QuestProgress shop = progress(data, ZSSContentIds.MASK_SHOP);
-        if (shop.state().equals(QuestStates.NOT_STARTED)) {
-            start(data, ZSSContentIds.MASK_SHOP, now);
-            tell(player, "mask_shop.start");
+    public static boolean isMaskShopVillager(Villager villager) {
+        return !villager.isBaby() && npcName(villager).equals("mask salesman");
+    }
+
+    private static void promptMaskShop(ServerPlayer player, ZSSPlayerData data) {
+        if (progress(data, ZSSContentIds.MASK_SHOP).state().equals(QuestStates.NOT_STARTED)) {
+            start(data, ZSSContentIds.MASK_SHOP, player.level().getGameTime());
             sync(player);
-            return;
         }
-        if (!shop.state().equals(QuestStates.COMPLETE)) {
-            tell(player, "mask_shop.letter");
+        tell(player, complete(data, ZSSContentIds.ZELDA_LETTER) || isItem(player.getMainHandItem(), "zeldas_letter")
+                ? "mask_shop.letter" : "mask_shop.start");
+    }
+
+    private static void interactMaskTrader(ServerPlayer player, ZSSPlayerData data, QuestNpc trader, InteractionHand hand) {
+        if (!complete(data, ZSSContentIds.MASK_SHOP)) {
+            promptMaskShop(player, data);
             return;
         }
 
+        long now = player.level().getGameTime();
         ZSSPlayerData.QuestProgress sales = progress(data, ZSSContentIds.MASK_SALES);
         if (sales.state().equals(QuestStates.NOT_STARTED)) {
             start(data, ZSSContentIds.MASK_SALES, now);
@@ -476,31 +522,35 @@ public final class QuestService {
         tell(player, "mask_sales.sell_first");
     }
 
-    private static boolean tryConvertMaskShop(ServerPlayer player, ZSSPlayerData data, Villager villager, InteractionHand hand) {
+    // Keep the remaster's right-click recruitment of ordinary adults for existing quests.
+    private static boolean tryRecruitShopkeeper(ServerPlayer player, ZSSPlayerData data, Villager villager, InteractionHand hand) {
         ItemStack held = player.getItemInHand(hand);
         if (!isItem(held, "zeldas_letter") || villager.isBaby()) return false;
-        ZSSPlayerData.QuestProgress shop = progress(data, ZSSContentIds.MASK_SHOP);
-        if (shop.state().equals(QuestStates.NOT_STARTED)) return false;
-        QuestNpc trader = ZSSRegistries.MASK_TRADER.get().create(player.serverLevel());
-        if (trader == null) return false;
-        held.shrink(1);
-        trader.moveTo(villager.getX(), villager.getY(), villager.getZ(), villager.getYRot(), villager.getXRot());
-        if (villager.hasCustomName()) trader.setCustomName(villager.getCustomName());
-        player.serverLevel().addFreshEntity(trader);
-        villager.discard();
-        if (!shop.state().equals(QuestStates.COMPLETE)) {
+        if (progress(data, ZSSContentIds.MASK_SHOP).state().equals(QuestStates.NOT_STARTED)) return false;
+        convertMaskShop(player, data, villager, held);
+        return true;
+    }
+
+    private static void convertMaskShop(ServerPlayer player, ZSSPlayerData data, Villager villager, ItemStack letter) {
+        String name = villager.hasCustomName() ? villager.getCustomName().getString() : "Happy Mask Salesman";
+        if (convertVillager(villager, ZSSRegistries.MASK_TRADER.get(), name) != null) {
+            openMaskShop(player, data, letter);
+        }
+    }
+
+    private static void openMaskShop(ServerPlayer player, ZSSPlayerData data, ItemStack letter) {
+        letter.shrink(1);
+        if (!complete(data, ZSSContentIds.MASK_SHOP)) {
             set(data, ZSSContentIds.MASK_SHOP, QuestStates.COMPLETE, 1, player.level().getGameTime());
             ZSSAdvancementService.questCompleted(player, ZSSContentIds.MASK_SHOP);
             ZSSAdvancementService.maskProgress(player, true, false, false);
             start(data, ZSSContentIds.MASK_SALES, player.level().getGameTime());
         }
-        ZSSPlayerData.QuestProgress letter = progress(data, ZSSContentIds.ZELDA_LETTER);
-        if (!letter.state().equals(QuestStates.COMPLETE)) {
+        if (!complete(data, ZSSContentIds.ZELDA_LETTER)) {
             set(data, ZSSContentIds.ZELDA_LETTER, QuestStates.COMPLETE, 1, player.level().getGameTime());
         }
         tell(player, "mask_shop.complete");
         sync(player);
-        return true;
     }
 
     private static boolean trySellMask(ServerPlayer player, ZSSPlayerData data, Villager villager, InteractionHand hand) {
@@ -535,7 +585,7 @@ public final class QuestService {
     }
 
     public static boolean onSongPlayed(ServerPlayer player, QuestNpc npc, SongDefinition song, int strength) {
-        if (npc.role() != QuestNpc.Role.GORON || !npc.getName().getString().equals("Darunia")
+        if (npc.role() != QuestNpc.Role.GORON || !npcName(npc).equals("darunia")
                 || !song.id().equals(ZSSContentIds.SARIA)) return false;
         ZSSCapabilities.get(player).ifPresent(data -> {
             if (data.healedNpcs().contains(npc.getUUID())) {
@@ -619,8 +669,15 @@ public final class QuestService {
             "whip", "kokiri_sword", "ordon_sword", "boomerang", "hero_bow", "slingshot", "wooden_hammer", "deku_shield");
     private static final List<String> CURSED_MAN_ARMOR = List.of(
             "hero_tunic_helmet", "hero_tunic_chestplate", "hero_tunic_leggings", "hero_tunic_boots",
-            "goron_tunic_helmet", "goron_tunic_chestplate", "goron_tunic_leggings",
+            "goron_tunic_helmet", "goron_tunic_chestplate", "goron_tunic_leggings", "goron_tunic_boots",
             "zora_tunic_helmet", "zora_tunic_chestplate", "zora_tunic_leggings", "zora_tunic_boots");
+    private static final List<zeldaswordskills_remastered.worldgen.DungeonType> CURSED_MAN_KEY_DUNGEONS = List.of(
+            zeldaswordskills_remastered.worldgen.DungeonType.WATER,
+            zeldaswordskills_remastered.worldgen.DungeonType.DESERT,
+            zeldaswordskills_remastered.worldgen.DungeonType.ICE,
+            zeldaswordskills_remastered.worldgen.DungeonType.EARTH,
+            zeldaswordskills_remastered.worldgen.DungeonType.FIRE,
+            zeldaswordskills_remastered.worldgen.DungeonType.END);
 
     private static boolean interactCursedMan(ServerPlayer player, ZSSPlayerData data, InteractionHand hand) {
         if (hand != InteractionHand.MAIN_HAND) return true;
@@ -636,7 +693,7 @@ public final class QuestService {
             case 1 -> stack(CURSED_MAN_ARMOR.get(player.getRandom().nextInt(CURSED_MAN_ARMOR.size())), 1);
             case 2 -> cursedBombBag();
             case 3 -> zeldaswordskills_remastered.item.BigKeyItem.forDungeon(ZSSRegistries.getItem("big_key"),
-                    zeldaswordskills_remastered.worldgen.DungeonType.values()[player.getRandom().nextInt(zeldaswordskills_remastered.worldgen.DungeonType.values().length)].id());
+                    CURSED_MAN_KEY_DUNGEONS.get(player.getRandom().nextInt(CURSED_MAN_KEY_DUNGEONS.size())).id());
             default -> randomSkillOrb(player, data);
         };
         data.advanceSkulltulaTrade();
@@ -722,8 +779,7 @@ public final class QuestService {
     }
 
     private static boolean tryConvertOrca(ServerPlayer player, ZSSPlayerData data, Villager villager) {
-        if (villager.isBaby() || !(villager.getName().getString().equals("Orca")
-                || villager.getName().getString().equals("奥卡"))
+        if (villager.isBaby() || !npcName(villager).equals("orca")
                 || !isItem(player.getMainHandItem(), "knights_crest")) return false;
         QuestNpc orca = convertVillager(player, villager, ZSSRegistries.ORCA.get(), villager.getName().getString());
         if (orca == null) return false;
@@ -732,7 +788,7 @@ public final class QuestService {
     }
 
     public static boolean isCursedMan(Villager villager) {
-        return !villager.isBaby() && villager.hasCustomName() && villager.getCustomName().getString().equals("Cursed Man");
+        return !villager.isBaby() && npcName(villager).equals("cursed man");
     }
 
     private static QuestNpc convertVillager(ServerPlayer player, Villager villager,
@@ -742,15 +798,14 @@ public final class QuestService {
 
     public static void convertNamedVillager(Villager villager) {
         if (villager.isBaby() || !villager.hasCustomName() || villager.isRemoved()) return;
-        String name = villager.getCustomName().getString();
-        net.minecraft.world.entity.EntityType<QuestNpc> type = switch (name) {
-            case "Biggoron", "大哥隆" -> ZSSRegistries.GORON.get();
-            case "Zelda", "Princess Zelda", "塞尔达", "塞尔达公主" -> ZSSRegistries.ZELDA.get();
-            case "Barnes", "巴恩斯" -> ZSSRegistries.BARNES.get();
+        net.minecraft.world.entity.EntityType<QuestNpc> type = switch (npcName(villager)) {
+            case "biggoron" -> ZSSRegistries.GORON.get();
+            case "zelda" -> ZSSRegistries.ZELDA.get();
+            case "barnes" -> ZSSRegistries.BARNES.get();
             // The Mask Salesman and Orca still require their quest-item interactions.
             default -> null;
         };
-        if (type != null) convertVillager(villager, type, name);
+        if (type != null) convertVillager(villager, type, villager.getCustomName().getString());
     }
 
     private static QuestNpc convertVillager(Villager villager,
@@ -783,7 +838,7 @@ public final class QuestService {
 
     private static boolean matchesTarget(Entity target, BiggoronTrade trade) {
         if (trade.goron()) return target instanceof QuestNpc npc && npc.role() == QuestNpc.Role.GORON;
-        if (!target.getName().getString().equals(trade.targetName())) return false;
+        if (!npcName(target).equalsIgnoreCase(trade.targetName())) return false;
         if (!(target instanceof Villager villager) || villager.getVillagerData().getProfession() != trade.profession()) return false;
         return !trade.baby() || villager.isBaby();
     }

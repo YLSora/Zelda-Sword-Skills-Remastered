@@ -6,15 +6,25 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StainedGlassBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.ProtoChunk;
+import net.minecraft.world.level.chunk.UpgradeData;
+import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.WorldGenerationContext;
+import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
@@ -214,7 +224,7 @@ public final class FairyRootGameTests {
                 && level.isEmptyBlock(origin), "Generator flattened the entire footprint");
     }
 
-    private static void verifyOrbAttachment(GameTestHelper helper, ServerLevel level, BlockPos origin) {
+    private static void verifyOrbAttachment(GameTestHelper helper, BlockGetter level, BlockPos origin) {
         for (int x = 7; x <= 8; x++) for (int z = 7; z <= 8; z++) {
             helper.assertTrue(level.getBlockState(origin.offset(x, FairyRootPiece.ORB_CENTER_Y + 5, z))
                     .getBlock() instanceof StainedGlassBlock, "Trunk destroyed the glass crown");
@@ -313,43 +323,93 @@ public final class FairyRootGameTests {
         var structure = registries.registryOrThrow(Registries.STRUCTURE).get(DungeonLootTables.id("fairy_root"));
         var placement = (RandomSpreadStructurePlacement) registries.registryOrThrow(Registries.STRUCTURE_SET)
                 .get(DungeonLootTables.id("fairy_roots")).placement();
-        var generator = level.getChunkSource().getGenerator();
-        long seed = level.getSeed();
-        int loaded = 0;
-        for (int region = 0; region < 1024 && loaded < 128; region++) {
-            var chunk = placement.getPotentialStructureChunk(seed, (region % 32 + 80) * placement.spacing(), (region / 32 + 80) * placement.spacing());
-            var start = structure.generate(registries, generator, generator.getBiomeSource(), level.getChunkSource().randomState(),
+        var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
+        long seed = 8482708318234910428L;
+        var random = RandomState.create(generator.generatorSettings().value(),
+                registries.registryOrThrow(Registries.NOISE).asLookup(), seed);
+        helper.assertTrue(structure.step() == GenerationStep.Decoration.SURFACE_STRUCTURES, "Root must generate before ore decoration");
+
+        // These three starts passed the noise check on the failing seed. Only the middle one survived carving.
+        record Site(BlockPos support, boolean intact) {}
+        for (var site : List.of(new Site(new BlockPos(44344, 53, 41898), false),
+                new Site(new BlockPos(43864, 59, 49082), true),
+                new Site(new BlockPos(40352, 50, 53309), false))) {
+            var chunk = new ChunkPos(site.support());
+            String where = " (seed " + seed + ", chunk " + chunk + ")";
+            helper.assertTrue(placement.getPotentialStructureChunk(seed, chunk.x, chunk.z).equals(chunk), "Root candidate moved" + where);
+            var start = structure.generate(registries, generator, generator.getBiomeSource(), random,
                     level.getStructureManager(), seed, chunk, 0, level, structure.biomes()::contains);
-            if (!start.isValid()) continue;
-            loaded++;
+            helper.assertTrue(start.isValid(), "Natural cave no longer selected" + where);
             var piece = start.getPieces().get(0);
+            var box = piece.getBoundingBox();
             int base = piece.createTag(StructurePieceSerializationContext.fromLevel(level)).getInt("BaseY");
-            BlockPos origin = new BlockPos(piece.getBoundingBox().minX(), base, piece.getBoundingBox().minZ());
-            level.getChunk(chunk.x, chunk.z);
-            // The shared GameTest world disables natural structures. Use vanilla placement on its real terrain.
-            start.placeInChunk(level, level.structureManager(), generator, RandomSource.create(seed),
+            BlockPos origin = new BlockPos(box.minX(), base, box.minZ());
+            var terrain = carvedTerrain(level, generator, random, seed, chunk);
+            var support = terrain.getBlockState(site.support());
+            helper.assertTrue(site.intact() ? support.is(Blocks.NETHERRACK) : support.is(Blocks.CAVE_AIR),
+                    "Unexpected support at " + site.support() + ": " + support + where);
+            var before = BlockPos.betweenClosedStream(box).map(terrain::getBlockState).toList();
+            start.placeInChunk(terrain, level.structureManager().forWorldGenRegion(terrain), generator, RandomSource.create(seed),
                     new BoundingBox(chunk.getMinBlockX(), level.getMinBuildHeight(), chunk.getMinBlockZ(),
                             chunk.getMaxBlockX(), level.getMaxBuildHeight() - 1, chunk.getMaxBlockZ()), chunk);
-            // A cave carver may remove a noise-approved foundation; the piece must then skip it intact.
-            if (!level.getBlockState(origin.offset(7, 18, 7)).is(Blocks.SHROOMLIGHT)) continue;
-            verifyOrbAttachment(helper, level, origin);
-            helper.assertTrue(level.getBlockState(origin.offset(3, 1, 9)).is(ZSSRegistries.CHEST_LOCKED.get()),
-                    "Natural structure generated without its chest");
-            for (BlockPos foot : List.of(new BlockPos(7, 0, 1), new BlockPos(13, 0, 11), new BlockPos(2, 0, 11))) {
-                helper.assertTrue(wood(level.getBlockState(origin.offset(foot))) && !level.isEmptyBlock(origin.offset(foot).below()),
-                        "Natural structure has a missing or floating root");
+            if (!site.intact()) {
+                helper.assertTrue(before.equals(BlockPos.betweenClosedStream(box).map(terrain::getBlockState).toList()),
+                        "Root modified a carved-out site" + where);
+                continue;
             }
-            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                if (Math.hypot(x - 7.5, z - 7.5) > 2.5) continue;
-                BlockPos tip = new BlockPos(origin.getX() + x, piece.getBoundingBox().maxY(), origin.getZ() + z);
-                helper.assertTrue(wood(level.getBlockState(tip)) && !level.isEmptyBlock(tip.above()), "Natural trunk is disconnected from ceiling");
-            }
-            for (int y = 2; y <= 10; y++) helper.assertTrue(level.isEmptyBlock(origin.offset(7, y, 7)),
-                    "Natural decorations obstructed the platform");
+            verifyNaturalRoot(helper, terrain, origin, box.maxY(), where);
             ZeldaSwordSkills_Remastered.LOGGER.info("Root orb placed in generated Nether terrain: seed={} origin={}", seed, origin);
-            helper.succeed();
-            return;
         }
-        helper.fail("No root orb was actually placed in generated Nether terrain");
+        helper.succeed();
+    }
+
+    private static void verifyNaturalRoot(GameTestHelper helper, WorldGenRegion terrain, BlockPos origin, int topY, String where) {
+        helper.assertTrue(terrain.getBlockState(origin.offset(7, 0, 7)).is(ZSSRegistries.FAIRY_ROOT_CORE.get()),
+                "No core on intact terrain" + where);
+        helper.assertTrue(terrain.getBlockState(origin.offset(7, FairyRootPiece.ORB_CENTER_Y, 7)).is(Blocks.SHROOMLIGHT),
+                "Natural structure has no orb light" + where);
+        verifyOrbAttachment(helper, terrain, origin);
+        BlockPos chest = origin.offset(3, 1, 9);
+        helper.assertTrue(terrain.getBlockState(chest).is(ZSSRegistries.CHEST_LOCKED.get())
+                && terrain.getBlockEntity(chest) instanceof StageNineBlockEntities.Storage storage
+                && storage.saveWithoutMetadata().getString("LootTable").equals(DungeonLootTables.FAIRY_ROOT.toString()),
+                "Natural structure lost its locked chest or loot table" + where);
+        for (BlockPos foot : List.of(new BlockPos(7, 0, 1), new BlockPos(13, 0, 11), new BlockPos(2, 0, 11))) {
+            helper.assertTrue(wood(terrain.getBlockState(origin.offset(foot))) && !terrain.isEmptyBlock(origin.offset(foot).below()),
+                    "Natural structure has a missing or floating root" + where);
+        }
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+            if (Math.hypot(x - 7.5, z - 7.5) > 2.5) continue;
+            BlockPos tip = new BlockPos(origin.getX() + x, topY, origin.getZ() + z);
+            helper.assertTrue(wood(terrain.getBlockState(tip)) && !terrain.isEmptyBlock(tip.above()),
+                    "Natural trunk is disconnected from ceiling" + where);
+        }
+        for (int y = 2; y <= 10; y++) helper.assertTrue(terrain.isEmptyBlock(origin.offset(7, y, 7)),
+                "Natural terrain obstructed the platform" + where);
+    }
+
+    // A fully loaded chunk already contains quartz ore, which can replace the support after the structure step.
+    // Generate only through carving, independent of the shared GameTest save and its seed.
+    private static WorldGenRegion carvedTerrain(ServerLevel level, NoiseBasedChunkGenerator generator,
+                                                RandomState random, long seed, ChunkPos pos) {
+        var biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
+        // Carvers consult neighbouring chunks for their starting biomes, but carve only the center chunk.
+        var chunks = ChunkPos.rangeClosed(pos, ChunkStatus.CARVERS.getRange())
+                .<ChunkAccess>map(p -> new ProtoChunk(p, UpgradeData.EMPTY, level, biomes, null)).toList();
+        var region = new WorldGenRegion(level, chunks, ChunkStatus.FEATURES, 0);
+        var manager = level.structureManager().forWorldGenRegion(region);
+        var center = (ProtoChunk) region.getChunk(pos.x, pos.z);
+        var biomeManager = new BiomeManager((x, y, z) -> generator.getBiomeSource().getNoiseBiome(x, y, z, random.sampler()),
+                BiomeManager.obfuscateSeed(seed));
+        center.setStatus(ChunkStatus.STRUCTURE_REFERENCES);
+        generator.createBiomes(Runnable::run, random, Blender.empty(), manager, center).join();
+        center.setStatus(ChunkStatus.BIOMES);
+        generator.fillFromNoise(Runnable::run, Blender.empty(), random, manager, center).join();
+        center.setStatus(ChunkStatus.NOISE);
+        generator.buildSurface(center, new WorldGenerationContext(generator, level), random, manager, biomeManager, biomes, Blender.empty());
+        center.setStatus(ChunkStatus.SURFACE);
+        generator.applyCarvers(region, seed, random, biomeManager, manager, center, GenerationStep.Carving.AIR);
+        center.setStatus(ChunkStatus.CARVERS);
+        return region;
     }
 }

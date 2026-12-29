@@ -78,6 +78,21 @@
             }
           ],
           "name": "zeldaswordskills_remastered:whip"
+        },
+        {
+          "type": "minecraft:item",
+          "functions": [
+            {
+              "add": false,
+              "count": {
+                "type": "minecraft:uniform",
+                "max": 1.0,
+                "min": 1.0
+              },
+              "function": "minecraft:set_count"
+            }
+          ],
+          "name": "zeldaswordskills_remastered:tornado_rod"
         }
       ],
       "rolls": {

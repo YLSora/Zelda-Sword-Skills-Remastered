@@ -6,6 +6,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
 import zeldaswordskills_remastered.data.ZSSDataGenerators;
 import zeldaswordskills_remastered.capability.ZSSCapabilities;
@@ -32,6 +33,9 @@ public final class ZeldaSwordSkills_Remastered {
         loadingContext.registerConfig(ModConfig.Type.SERVER, zeldaswordskills_remastered.config.MasterModeConfig.SPEC,
                 "zeldaswordskills_remastered-master-mode-server.toml");
         loadingContext.registerConfig(ModConfig.Type.CLIENT, ZSSConfig.CLIENT_SPEC);
+        if (FMLEnvironment.dist.isClient()) {
+            zeldaswordskills_remastered.client.ZSSClient.registerConfigScreen(loadingContext);
+        }
         modBus.addListener(ZSSCapabilities::register);
         modBus.addListener(this::modifyEntityAttributes);
         modBus.addListener(this::createEntityAttributes);

@@ -5,6 +5,7 @@ import io.netty.handler.codec.DecoderException;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.Registry;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
@@ -23,12 +24,15 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -48,6 +52,7 @@ import net.minecraftforge.registries.RegistryObject;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
 import zeldaswordskills_remastered.block.*;
 import zeldaswordskills_remastered.block.entity.PedestalBlockEntity;
+import zeldaswordskills_remastered.block.entity.PuzzleControllerBlockEntity;
 import zeldaswordskills_remastered.block.entity.StageNineBlockEntities;
 import zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions;
 import zeldaswordskills_remastered.capability.ZSSPlayerData;
@@ -68,6 +73,7 @@ import zeldaswordskills_remastered.entity.projectile.SwordBeam;
 import zeldaswordskills_remastered.entity.projectile.ToolProjectile;
 import zeldaswordskills_remastered.entity.projectile.ZeldaArrow;
 import zeldaswordskills_remastered.item.InstrumentItem;
+import zeldaswordskills_remastered.item.LiftItems;
 import zeldaswordskills_remastered.item.EquipmentItem;
 import zeldaswordskills_remastered.item.StageNineToolItem;
 import zeldaswordskills_remastered.item.ZeldaCombatItems;
@@ -142,8 +148,8 @@ public final class ZSSGameTests {
                 id(path).equals(ForgeRegistries.SOUND_EVENTS.getKey(sound.get())),
                 "Presentation sound registry ID changed: " + path));
         helper.assertTrue(expectedTabs.equals(actualTabs), "Creative tab registry IDs changed");
-        helper.assertTrue(ZSSRegistries.allItems().size() == 255, "Expected all 255 item registry entries, found " + ZSSRegistries.allItems().size());
-        helper.assertTrue(ZSSRegistries.ITEMS.getEntries().size() == 255, "Deferred item registry is incomplete: " + ZSSRegistries.ITEMS.getEntries().size());
+        helper.assertTrue(ZSSRegistries.allItems().size() == 268, "Expected all 268 item registry entries, found " + ZSSRegistries.allItems().size());
+        helper.assertTrue(ZSSRegistries.ITEMS.getEntries().size() == 268, "Deferred item registry is incomplete: " + ZSSRegistries.ITEMS.getEntries().size());
         List<RegistryObject<net.minecraft.world.item.Item>> categorizedItems = List.of(
                 ZSSRegistries.SKILL_ITEMS, ZSSRegistries.KEY_ITEMS, ZSSRegistries.TOOL_ITEMS, ZSSRegistries.COMBAT_ITEMS,
                 ZSSRegistries.MASK_ITEMS, ZSSRegistries.TREASURE_ITEMS, ZSSRegistries.BLOCK_ITEMS, ZSSRegistries.SPAWN_EGG_ITEMS,
@@ -151,8 +157,8 @@ public final class ZSSGameTests {
                 .stream().flatMap(List::stream).toList();
         helper.assertTrue(new HashSet<>(categorizedItems).equals(new HashSet<>(ZSSRegistries.allItems())), "Creative categories are incomplete");
         helper.assertTrue(new HashSet<>(categorizedItems).size() == categorizedItems.size(), "An item appears in more than one creative category");
-        helper.assertTrue(ZSSRegistries.BLOCKS.getEntries().size() == 58, "Missing modern blocks");
-        helper.assertTrue(ZSSRegistries.BLOCK_ITEMS.size() == 55, "Every stage-nine block needs exactly one block item");
+        helper.assertTrue(ZSSRegistries.BLOCKS.getEntries().size() == 73, "Missing modern blocks");
+        helper.assertTrue(ZSSRegistries.BLOCK_ITEMS.size() == 68, "Every stage-nine block needs exactly one block item");
         List<String> expectedBlockIds = List.of("fairy_pool_core", "fairy_root_core", "navi_light", "beam_wooden", "bomb_flower", "ceramic_jar", "chest_invisible", "chest_locked",
                 "door_boss_desert", "door_boss_earth", "door_boss_fire", "door_boss_forest", "door_boss_ice",
                 "door_boss_water", "door_boss_end", "door_locked", "dungeon_core_stone", "dungeon_core_sandstone", "dungeon_stone_stone",
@@ -163,7 +169,10 @@ public final class ZSSGameTests {
                 "secret_stone_mossy_cobblestone", "secret_stone_ice", "secret_stone_cobblestone", "secret_stone_end_stone", "secret_stone_nether_wart_block",
                 "time_block", "royal_block", "warp_stone_bolero", "warp_stone_minuet", "warp_stone_prelude",
                 "warp_stone_oath", "warp_stone_nocturne", "warp_stone_requiem", "warp_stone_serenade", "ancient_tablet_bombos",
-                "ancient_tablet_ether", "ancient_tablet_quake", "secret_stone_purpur_block", "secret_stone_end_stone_bricks");
+                "ancient_tablet_ether", "ancient_tablet_quake", "secret_stone_purpur_block", "secret_stone_end_stone_bricks",
+                "sealed_glass", "sealed_red_glass", "weight_socket", "dungeon_iron_door", "puzzle_gate", "crystal_switch", "ancient_crest", "puzzle_controller",
+                "return_circle", "blue_cistern_wall", "gold_cistern_wall",
+                "secret_stone_warped_planks", "secret_stone_warped_stem", "secret_stone_warped_wart_block", "secret_stone_warped_nylium");
         List<String> actualBlockIds = ZSSRegistries.BLOCKS.getEntries().stream().map(block -> block.getId().getPath()).toList();
         helper.assertTrue(expectedBlockIds.equals(actualBlockIds), "A stage-nine block registry ID changed");
         helper.assertTrue(id("pedestal").equals(ForgeRegistries.BLOCKS.getKey(ZSSRegistries.PEDESTAL.get())), "Pedestal block registry ID changed");
@@ -311,9 +320,13 @@ public final class ZSSGameTests {
         helper.assertTrue(id("cyclone").equals(ForgeRegistries.PARTICLE_TYPES.getKey(ZSSRegistries.CYCLONE.get())), "Cyclone particle registry ID changed");
         helper.assertTrue(ZSSGameTests.class.getClassLoader().getResource("assets/zeldaswordskills_remastered/particles/cyclone.json") != null,
                 "Cyclone particle description is missing");
+        helper.assertTrue(id("hover_footprint").equals(ForgeRegistries.PARTICLE_TYPES.getKey(ZSSRegistries.HOVER_FOOTPRINT.get())),
+                "Hover Boots footprint particle registry ID changed");
+        helper.assertTrue(ZSSGameTests.class.getClassLoader().getResource("assets/zeldaswordskills_remastered/particles/hover_footprint.json") != null,
+                "Hover Boots footprint particle description is missing");
         helper.assertTrue(id("warp_stone_minuet").equals(ForgeRegistries.BLOCKS.getKey(ZSSRegistries.WARP_STONE_MINUET.get())), "Warp Stone registry ID changed");
         helper.assertTrue(ZSSRegistries.BOSS_DOORS.size() == 7 && ZSSRegistries.SACRED_FLAMES.size() == 3
-                        && ZSSRegistries.SECRET_STONES.size() == 11 && ZSSRegistries.WARP_STONES.size() == 7,
+                        && ZSSRegistries.SECRET_STONES.size() == 15 && ZSSRegistries.WARP_STONES.size() == 7,
                 "A metadata-era block family was not fully split into semantic IDs");
         helper.assertTrue(ZSSGameTests.class.getClassLoader().getResource("assets/zeldaswordskills_remastered/textures/gui/gui_pedestal.png") != null,
                 "The Master Sword Pedestal GUI texture is missing");
@@ -473,11 +486,10 @@ public final class ZSSGameTests {
         helper.assertTrue(mockPlayer.getAttribute(ZSSRegistries.MAX_MAGIC.get()) != null, "Maximum magic attribute was not attached to players");
 
         ZSSWorldData worldData = ZSSWorldData.get(helper.getLevel());
-        worldData.setWeatherSongCooldownUntil(1234L);
         worldData.setDungeonState(id("test_dungeon"), true, 5678L);
         ZSSWorldData loadedWorldData = ZSSWorldData.load(worldData.save(new net.minecraft.nbt.CompoundTag()));
-        helper.assertTrue(loadedWorldData.weatherSongCooldownUntil() == 1234L, "World song cooldown did not survive serialization");
-        helper.assertTrue(loadedWorldData.dungeons().get(id("test_dungeon")).completed(), "Dungeon completion did not survive serialization");
+        helper.assertTrue(loadedWorldData.dungeonState(id("test_dungeon")).equals(new ZSSWorldData.DungeonState(true, 5678L)),
+                "Dungeon completion and cooldown did not survive serialization");
 
         FriendlyByteBuf validIntentBuffer = new FriendlyByteBuf(Unpooled.buffer());
         SkillIntentMessage validIntent = new SkillIntentMessage(id("sword_basic"), SkillIntentMessage.Action.BEGIN,
@@ -1432,6 +1444,122 @@ public final class ZSSGameTests {
         helper.assertTrue(activatedWarpData.warpPoints().get(ZSSContentIds.MINUET).pos().equals(warpAbsolute),
                 "Warp Stone activation did not persist the matching song destination");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "minecraft")
+    public static void creativeConsumesLiftedBlockOnlyAfterPlacement(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "[ZSS_Lift]"));
+        player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+        BlockPos floor = helper.absolutePos(new BlockPos(3, 1, 3));
+        player.setPos(Vec3.atBottomCenterOf(floor.above().south(2)));
+        level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(floor.above()), Direction.UP, floor, false);
+        for (InteractionHand hand : InteractionHand.values()) {
+            var state = hand == InteractionHand.MAIN_HAND ? ZSSRegistries.LIGHT_BLOCK.get().defaultBlockState()
+                    : ZSSRegistries.SECRET_STONE_STONE.get().defaultBlockState();
+            level.setBlockAndUpdate(floor.above(), state);
+            var gauntlets = new ItemStack(ZSSRegistries.getItem("golden_gauntlets"));
+            helper.assertTrue(useMountedFace(player, gauntlets, floor.above(), Direction.UP).consumesAction()
+                    && level.isEmptyBlock(floor.above()), "Creative lift did not remove the original block");
+            var held = player.getInventory().items.stream().filter(s -> s.getItem() instanceof LiftItems.HeldBlock)
+                    .findFirst().orElseThrow().split(1);
+            helper.assertTrue(LiftItems.HeldBlock.carriedState(held) == state, "Lift lost the displayed block state");
+            player.setItemInHand(hand, held);
+            level.setBlockAndUpdate(floor.above(), Blocks.OBSIDIAN.defaultBlockState());
+            helper.assertTrue(!player.gameMode.useItemOn(player, level, held, hand, hit).consumesAction()
+                    && player.getItemInHand(hand).getCount() == 1, "Blocked placement consumed the carried block");
+            level.removeBlock(floor.above(), false);
+            helper.assertTrue(player.gameMode.useItemOn(player, level, held, hand, hit).consumesAction()
+                    && player.getItemInHand(hand).isEmpty() && level.getBlockState(floor.above()) == state,
+                    "Creative placement duplicated the carried block in " + hand);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", templateNamespace = "minecraft")
+    public static void pegsAndWeightSocketsFollowMountingFace(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "[ZSS_Mounts]"));
+        player.getAbilities().instabuild = false;
+        BlockPos pos = helper.absolutePos(new BlockPos(5, 5, 5));
+        player.setPos(Vec3.atBottomCenterOf(pos.south(2)));
+        BlockPos source = pos.north(2);
+        level.setBlockAndUpdate(pos.east(2), ZSSRegistries.PUZZLE_CONTROLLER.get().defaultBlockState());
+        var controller = (PuzzleControllerBlockEntity) level.getBlockEntity(pos.east(2));
+        controller.configure(List.of(new PuzzleControllerBlockEntity.Condition(
+                PuzzleControllerBlockEntity.ConditionKind.WEIGHT_SOCKET, -2, 0, 0, 0, true)), List.of(), true, true);
+        var hammer = new ItemStack(ZSSRegistries.getItem("wooden_hammer"));
+        var gauntlets = new ItemStack(ZSSRegistries.getItem("golden_gauntlets"));
+
+        for (Direction face : Direction.values()) {
+            Direction side = face.getAxis().isVertical() ? Direction.NORTH : Direction.UP;
+            BlockPos support = pos.relative(face.getOpposite());
+            BlockPos front = pos.relative(face);
+            level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
+            helper.assertTrue(useMountedFace(player, new ItemStack(ZSSRegistries.PEG_WOODEN_ITEM.get()), support, face).consumesAction()
+                            && level.getBlockState(pos).getValue(MechanismBlocks.Peg.FACING) == face,
+                    "Peg did not mount facing " + face);
+            helper.assertTrue(useMountedFace(player, hammer, pos, side) == InteractionResult.FAIL
+                            && level.getBlockState(pos).getValue(MechanismBlocks.Peg.HITS) == 0,
+                    "A side impact moved the peg facing " + face);
+            double previous = 1;
+            for (int hit = 1; hit <= 3; hit++) {
+                var shape = level.getBlockState(pos).getCollisionShape(level, pos);
+                double min = shape.min(face.getAxis()), max = shape.max(face.getAxis());
+                helper.assertTrue(!shape.isEmpty() && max - min < previous
+                                && (face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? min == 0 : max == 1),
+                        "Peg must retract towards its support before hit " + hit + " facing " + face);
+                previous = max - min;
+                helper.assertTrue(useMountedFace(player, hammer, pos, face).consumesAction()
+                                && level.getBlockState(pos).getValue(MechanismBlocks.Peg.HITS) == hit,
+                        "Hammer missed peg hit " + hit + " facing " + face);
+            }
+            helper.assertTrue(level.getBlockState(pos).getCollisionShape(level, pos).isEmpty(),
+                    "Fully driven peg still blocks the path facing " + face);
+            level.removeBlock(pos, false);
+
+            helper.assertTrue(useMountedFace(player, new ItemStack(ZSSRegistries.WEIGHT_SOCKET_ITEM.get()), support, face).consumesAction()
+                            && level.getBlockState(pos).getValue(MechanismBlocks.WeightSocket.FACING) == face,
+                    "Socket did not mount facing " + face);
+            level.setBlockAndUpdate(pos.relative(side), ZSSRegistries.HEAVY_BLOCK.get().defaultBlockState());
+            helper.assertTrue(!level.getBlockState(pos).getValue(MechanismBlocks.WeightSocket.ACTIVE),
+                    "A weight beside the socket activated it facing " + face);
+            level.removeBlock(pos.relative(side), false);
+            for (Block weight : List.of(ZSSRegistries.LIGHT_BLOCK.get(), ZSSRegistries.HEAVY_BLOCK.get())) {
+                level.setBlockAndUpdate(source, weight.defaultBlockState());
+                helper.assertTrue(useMountedFace(player, gauntlets, source, face).consumesAction() && level.isEmptyBlock(source),
+                        "Could not lift " + weight);
+                ItemStack held = player.getInventory().items.stream().filter(s -> s.is(ZSSRegistries.getItem("held_block")))
+                        .findFirst().orElseThrow().split(1);
+                helper.assertTrue(useMountedFace(player, held, pos, side) == InteractionResult.FAIL
+                                && !held.isEmpty() && level.isEmptyBlock(pos.relative(side)),
+                        "Wrong socket face accepted or consumed the weight facing " + face);
+                helper.assertTrue(useMountedFace(player, held, pos, face).consumesAction() && held.isEmpty()
+                                && level.getBlockState(front).is(weight)
+                                && level.getBlockState(pos).getValue(MechanismBlocks.WeightSocket.ACTIVE),
+                        "Weight failed to form a step on the socket facing " + face);
+                controller.evaluate(level);
+                helper.assertTrue(controller.isActive() == (weight == ZSSRegistries.HEAVY_BLOCK.get()),
+                        "Heavy-only controller misread " + weight + " facing " + face);
+                level.removeBlock(front, false);
+                controller.evaluate(level);
+                helper.assertTrue(!level.getBlockState(pos).getValue(MechanismBlocks.WeightSocket.ACTIVE) && !controller.isActive(),
+                        "Socket did not reset after removing the weight facing " + face);
+            }
+            level.removeBlock(pos, false);
+            level.removeBlock(support, false);
+        }
+        helper.succeed();
+    }
+
+    private static InteractionResult useMountedFace(FakePlayer player, ItemStack item, BlockPos pos, Direction face) {
+        var level = player.serverLevel();
+        var shape = level.getBlockState(pos).getShape(level, pos);
+        Vec3 center = shape.bounds().move(pos).getCenter();
+        var hit = shape.clip(center.relative(face, 1), center, pos);
+        player.setItemInHand(InteractionHand.MAIN_HAND, item);
+        return item.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
     }
 
     @GameTest(template = "empty", templateNamespace = "minecraft")
@@ -2563,6 +2691,16 @@ public final class ZSSGameTests {
         QuestService.initialize(player, data);
         helper.assertTrue(data.quests().get(ZSSContentIds.BIGGORON_SWORD_QUEST).state().equals(QuestStates.STARTED),
                 "Biggoron quest did not auto-start");
+
+        net.minecraft.world.entity.npc.Villager talon = EntityType.VILLAGER.create(helper.getLevel());
+        helper.assertTrue(talon != null, "Talon villager factory failed");
+        talon.setCustomName(net.minecraft.network.chat.Component.literal("Talon"));
+        talon.setVillagerData(talon.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.FARMER));
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.getItem("tentacle")));
+        helper.assertTrue(QuestService.attackForTrade(player, talon)
+                        && countItem(player, ZSSRegistries.getItem("pocket_egg")) == 1
+                        && data.quests().get(ZSSContentIds.BIGGORON_SWORD_QUEST).step() == 1,
+                "Adult farmer named Talon did not accept Tentacle for Pocket Egg");
 
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.FAIRY_OCARINA.get()));
         QuestService.interactNpc(player, zelda, net.minecraft.world.InteractionHand.MAIN_HAND);

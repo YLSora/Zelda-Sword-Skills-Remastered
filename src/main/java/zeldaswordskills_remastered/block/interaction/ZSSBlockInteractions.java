@@ -46,6 +46,10 @@ public final class ZSSBlockInteractions {
 
     public interface QuakeReactive {
         boolean onQuake(ServerLevel level, BlockPos pos, BlockState state, @Nullable ServerPlayer source);
+
+        default boolean onMedallionQuake(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer source) {
+            return onQuake(level, pos, state, source);
+        }
     }
 
     public interface Explodable {
@@ -74,6 +78,11 @@ public final class ZSSBlockInteractions {
     public static boolean quake(ServerLevel level, BlockPos pos, @Nullable ServerPlayer source) {
         BlockState state = level.getBlockState(pos);
         return state.getBlock() instanceof QuakeReactive reactive && reactive.onQuake(level, pos, state, source);
+    }
+
+    public static boolean medallionQuake(ServerLevel level, BlockPos pos, ServerPlayer source) {
+        BlockState state = level.getBlockState(pos);
+        return state.getBlock() instanceof QuakeReactive reactive && reactive.onMedallionQuake(level, pos, state, source);
     }
 
     public static boolean explode(ServerLevel level, BlockPos pos, ExplosionKind kind, @Nullable ServerPlayer source) {

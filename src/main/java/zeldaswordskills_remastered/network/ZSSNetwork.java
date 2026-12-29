@@ -13,8 +13,8 @@ import zeldaswordskills_remastered.combat.PlayerCombatState;
 import java.util.Optional;
 
 public final class ZSSNetwork {
-    /** Includes the Magic Mirror transition state. */
-    private static final String PROTOCOL_VERSION = "19";
+    /** Includes the secret room item restrictions. */
+    private static final String PROTOCOL_VERSION = "20";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(ZeldaSwordSkills_Remastered.MOD_ID, "main"),
             () -> PROTOCOL_VERSION, PROTOCOL_VERSION::equals, PROTOCOL_VERSION::equals);
@@ -50,8 +50,10 @@ public final class ZSSNetwork {
                 FlashAssaultStateMessage::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(id++, SkillToggleMessage.class, SkillToggleMessage::encode, SkillToggleMessage::decode,
                 SkillToggleMessage::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
-        CHANNEL.registerMessage(id, MirrorStateMessage.class, MirrorStateMessage::encode, MirrorStateMessage::decode,
+        CHANNEL.registerMessage(id++, MirrorStateMessage.class, MirrorStateMessage::encode, MirrorStateMessage::decode,
                 MirrorStateMessage::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id, SecretRoomStateMessage.class, SecretRoomStateMessage::encode, SecretRoomStateMessage::decode,
+                SecretRoomStateMessage::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         initialized = true;
     }
 
@@ -59,6 +61,11 @@ public final class ZSSNetwork {
         if (player.connection == null || player.connection.connection.channel() == null || !player.connection.connection.isConnected()) return;
         ZSSCapabilities.get(player).ifPresent(data -> CHANNEL.send(
                 PacketDistributor.PLAYER.with(() -> player), new PlayerDataSyncMessage(data.save())));
+    }
+
+    public static void syncSecretRoom(ServerPlayer player, boolean inside) {
+        if (player.connection == null || player.connection.connection.channel() == null || !player.connection.connection.isConnected()) return;
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SecretRoomStateMessage(inside));
     }
 
     public static void syncMirrorState(ServerPlayer player, boolean active) {

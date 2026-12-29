@@ -1,20 +1,32 @@
 package zeldaswordskills_remastered.event;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
@@ -22,11 +34,15 @@ import net.minecraftforge.event.entity.player.PlayerContainerEvent;
 import net.minecraftforge.event.entity.player.ArrowLooseEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerDestroyItemEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
 import zeldaswordskills_remastered.capability.ZSSCapabilities;
+import zeldaswordskills_remastered.entity.ElementalDamage;
+import zeldaswordskills_remastered.entity.projectile.ZeldaArrow;
 import zeldaswordskills_remastered.item.EquipmentItem;
 import zeldaswordskills_remastered.item.SpecialItems;
 import zeldaswordskills_remastered.item.ZeldaCombatItems;
@@ -36,16 +52,79 @@ import zeldaswordskills_remastered.progression.AcquisitionService;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.config.ZSSConfig;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-
 /** Non-persistent equipment runtime. Fixed-duration effects avoid modifier accumulation across relogs. */
 @Mod.EventBusSubscriber(modid = ZeldaSwordSkills_Remastered.MOD_ID)
 public final class ZSSItemEvents {
-    private static final Map<UUID, Integer> HOVER_TICKS = new HashMap<>();
-
     private ZSSItemEvents() {}
+
+    @SubscribeEvent
+    public static void jump(LivingEvent.LivingJumpEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        // Adjust only the launch impulse so Jump Boost still contributes normally.
+        double impulse = 0.0D;
+        if (player.getItemBySlot(EquipmentSlot.FEET).getItem() instanceof EquipmentItem boots) {
+            impulse += switch (boots.gear()) {
+                case PEGASUS_BOOTS -> 0.13D;
+                case HEAVY_BOOTS -> -0.115D; // 0.305 launch speed with 1.5x gravity peaks at ~0.55 blocks.
+                default -> 0.0D;
+            };
+        }
+        if (EquipmentItem.isWearingMask(player, EquipmentItem.Gear.BUNNY_HOOD)) {
+            impulse += 0.30D;
+        }
+        if (impulse != 0.0D) player.setDeltaMovement(player.getDeltaMovement().add(0.0D, impulse, 0.0D));
+    }
+
+    @SubscribeEvent
+    public static void fall(LivingFallEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        if (EquipmentItem.isWearingMask(player, EquipmentItem.Gear.DEKU_MASK)) {
+            event.setDistance(0.0F);
+            event.setDamageMultiplier(0.0F);
+            return;
+        }
+        if (EquipmentItem.isWearingMask(player, EquipmentItem.Gear.BUNNY_HOOD)) {
+            event.setDistance(Math.max(0.0F, event.getDistance() - 5.0F));
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void explosionDetonate(ExplosionEvent.Detonate event) {
+        if (event.getExplosion().getDirectSourceEntity() instanceof Player player) {
+            event.getAffectedEntities().remove(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void changeTarget(LivingChangeTargetEvent event) {
+        if (event.getNewTarget() instanceof Player player
+                && EquipmentItem.isWearingMask(player, EquipmentItem.Gear.SPOOKY_MASK)
+                && event.getEntity().getLastHurtByMob() != player) {
+            event.setNewTarget(null);
+            if (!(event.getEntity() instanceof Mob mob && mob.getTarget() == player)) {
+                event.setCanceled(true);
+            }
+        }
+    }
+
+    public static boolean isScentSoilBlock(BlockState state) {
+        return state.is(BlockTags.DIRT) || state.is(Blocks.DIRT_PATH) || state.is(Blocks.FARMLAND);
+    }
+
+    public static ItemStack rollScentsMushroom(BlockState state, RandomSource random) {
+        if (!isScentSoilBlock(state) || random.nextInt(32) != 0) return ItemStack.EMPTY;
+        return new ItemStack(random.nextInt(4) == 0 ? Items.RED_MUSHROOM : Items.BROWN_MUSHROOM);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void blockBreak(BlockEvent.BreakEvent event) {
+        if (event.getPlayer() instanceof ServerPlayer player && !player.isCreative()
+                && event.getLevel() instanceof ServerLevel server
+                && EquipmentItem.isWearingMask(player, EquipmentItem.Gear.MASK_OF_SCENTS)) {
+            ItemStack bonus = rollScentsMushroom(event.getState(), server.getRandom());
+            if (!bonus.isEmpty()) Block.popResource(server, event.getPos(), bonus);
+        }
+    }
 
     @SubscribeEvent
     public static void tick(TickEvent.PlayerTickEvent event) {
@@ -57,17 +136,25 @@ public final class ZSSItemEvents {
                     zeldaswordskills_remastered.network.ZSSNetwork.syncPlayerData(player);
             });
         }
+        if (player.isAlive() && !player.isSpectator()
+                && EquipmentItem.isWearingMask(player, EquipmentItem.Gear.DEKU_MASK)
+                && !player.onGround() && !player.isInWaterOrBubble() && !player.isInLava()
+                && !player.onClimbable() && !player.isPassenger()
+                && !player.getAbilities().flying && !player.isFallFlying()) {
+            MobEffectInstance slowFalling = player.getEffect(MobEffects.SLOW_FALLING);
+            if (slowFalling == null || slowFalling.endsWithin(2)) {
+                effect(player, MobEffects.SLOW_FALLING, 6, 0);
+            }
+            player.resetFallDistance();
+        }
         if ((player.tickCount & 3) != 0) return;
-        if (player.getPersistentData().getLong("zss_power_piece_until") >= player.level().getGameTime())
-            player.removeEffect(zeldaswordskills_remastered.registry.ZSSRegistries.STUN.get());
+        int goronPieces = 0;
         for (ItemStack stack : player.getArmorSlots()) {
             if (!(stack.getItem() instanceof EquipmentItem equipment)) continue;
+            if (equipment.gear() == EquipmentItem.Gear.GORON) goronPieces++;
             apply(player, equipment.gear());
         }
-        ItemStack feet = player.getItemBySlot(EquipmentSlot.FEET);
-        if (!(feet.getItem() instanceof EquipmentItem equipment) || equipment.gear() != EquipmentItem.Gear.HOVER_BOOTS || player.onGround()) {
-            HOVER_TICKS.remove(player.getUUID());
-        }
+        if (goronPieces == 4 && player.isOnFire()) player.clearFire();
         ItemStack head = player.getItemBySlot(EquipmentSlot.HEAD);
         if (player.tickCount % 64 == 0 && head.getItem() instanceof EquipmentItem equipment
                 && equipment.gear() == EquipmentItem.Gear.COUPLES_MASK) {
@@ -109,16 +196,12 @@ public final class ZSSItemEvents {
             case HEAVY_BOOTS -> {
                 effect(player, MobEffects.DAMAGE_RESISTANCE, 10, 0);
             }
-            case HOVER_BOOTS -> hover(player);
-            case PEGASUS_BOOTS, BUNNY_HOOD -> { }
-            case HAWKEYE_MASK -> effect(player, MobEffects.NIGHT_VISION, 220, 0);
             case MASK_OF_SCENTS -> effect(player, MobEffects.LUCK, 10, 0);
             case STONE_MASK -> effect(player, MobEffects.INVISIBILITY, 10, 0);
             case GERUDO_MASK -> effect(player, MobEffects.HERO_OF_THE_VILLAGE, 10, 0);
             case GIBDO_MASK -> { effect(player, MobEffects.DAMAGE_RESISTANCE, 10, 0); effect(player, MobEffects.MOVEMENT_SLOWDOWN, 10, 0); }
             case KEATON_MASK -> effect(player, MobEffects.LUCK, 10, 1);
             case SKULL_MASK -> effect(player, MobEffects.NIGHT_VISION, 220, 0);
-            case SPOOKY_MASK -> effect(player, MobEffects.DAMAGE_RESISTANCE, 10, 0);
             case MASK_OF_TRUTH -> player.level().getEntitiesOfClass(net.minecraft.world.entity.monster.Monster.class,
                     player.getBoundingBox().inflate(12.0D), net.minecraft.world.entity.LivingEntity::isAlive)
                     .forEach(monster -> monster.addEffect(new MobEffectInstance(MobEffects.GLOWING, 10, 0, true, false)));
@@ -130,7 +213,7 @@ public final class ZSSItemEvents {
             }
             case FIERCE_DEITY_MASK -> {
                 effect(player, MobEffects.DAMAGE_BOOST, 10, 2);
-                effect(player, MobEffects.REGENERATION, 10, 0);
+                refreshRegeneration(player, 1);
             }
             case MAJORA_MASK -> {
                 effect(player, MobEffects.DAMAGE_BOOST, 10, 1);
@@ -140,26 +223,34 @@ public final class ZSSItemEvents {
         }
     }
 
-    private static void hover(ServerPlayer player) {
-        if (player.onGround()) {
-            HOVER_TICKS.remove(player.getUUID());
-            return;
-        }
-        int ticks = HOVER_TICKS.merge(player.getUUID(), 4, Integer::sum);
-        if (ticks <= 60) effect(player, MobEffects.SLOW_FALLING, 10, 0);
-    }
-
     private static void effect(ServerPlayer player, net.minecraft.world.effect.MobEffect effect, int duration, int amplifier) {
         player.addEffect(new MobEffectInstance(effect, duration, amplifier, true, false, true));
     }
 
+    private static void refreshRegeneration(ServerPlayer player, int amplifier) {
+        int interval = Math.max(1, 50 >> amplifier);
+        MobEffectInstance active = player.getEffect(MobEffects.REGENERATION);
+        if (active == null || active.getAmplifier() < amplifier) {
+            player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, interval * 2 - 1, amplifier, true, false, true));
+        } else if (active.getAmplifier() == amplifier && active.getDuration() < interval) {
+            player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, active.getDuration() + interval, amplifier, true, false, true));
+        }
+    }
+
+
+    public static final float RUBBER_BOOTS_SHOCK_MULTIPLIER = 0.5F;
+
+    public static boolean wearsRubberBoots(LivingEntity entity) {
+        return EquipmentItem.isWearing(entity, EquipmentSlot.FEET, EquipmentItem.Gear.RUBBER_BOOTS);
+    }
+
+    public static int adjustShockStunDuration(LivingEntity target, int baseDuration) {
+        return wearsRubberBoots(target) ? Math.max(1, baseDuration / 2) : baseDuration;
+    }
 
     @SubscribeEvent
     public static void attacked(LivingAttackEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        ItemStack feet = player.getItemBySlot(EquipmentSlot.FEET);
-        if (feet.getItem() instanceof EquipmentItem equipment && equipment.gear() == EquipmentItem.Gear.RUBBER_BOOTS
-                && event.getSource().is(DamageTypes.LIGHTNING_BOLT)) event.setCanceled(true);
         if (event.getSource().is(DamageTypes.LIGHTNING_BOLT)
                 && player.getPersistentData().getLong("zss_yellow_protection_until") >= player.level().getGameTime()) event.setCanceled(true);
     }
@@ -178,6 +269,11 @@ public final class ZSSItemEvents {
 
     @SubscribeEvent
     public static void hurt(LivingHurtEvent event) {
+        if (wearsRubberBoots(event.getEntity())
+                && (event.getSource().is(DamageTypes.LIGHTNING_BOLT)
+                || ElementalDamage.from(event.getSource()) == ElementalDamage.Element.LIGHTNING)) {
+            event.setAmount(event.getAmount() * RUBBER_BOOTS_SHOCK_MULTIPLIER);
+        }
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
         if (player.getMainHandItem().getItem() instanceof ZeldaCombatItems.Sword sword && sword.twoHanded()
                 && !player.getOffhandItem().isEmpty()) event.setAmount(Math.min(1.0F, event.getAmount()));
@@ -266,23 +362,13 @@ public final class ZSSItemEvents {
             else if (kind.equals("ice") && server.getBlockState(block).is(net.minecraft.world.level.block.Blocks.WATER))
                 server.setBlockAndUpdate(block, net.minecraft.world.level.block.Blocks.ICE.defaultBlockState());
         }
-        if (kind.endsWith("bomb")) {
-            boolean fire = kind.equals("fire_bomb");
-            zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions.ExplosionKind explosionKind = switch (kind) {
-                case "fire_bomb" -> zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions.ExplosionKind.FIRE_BOMB;
-                case "water_bomb" -> zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions.ExplosionKind.WATER_BOMB;
-                default -> zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions.ExplosionKind.BOMB;
-            };
-            net.minecraft.core.BlockPos center = arrow.blockPosition();
-            if (arrow.level() instanceof net.minecraft.server.level.ServerLevel server)
-                net.minecraft.core.BlockPos.betweenClosed(center.offset(-3, -3, -3), center.offset(3, 3, 3)).forEach(pos -> {
-                    zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions.explode(server, pos, explosionKind,
-                            arrow.getOwner() instanceof ServerPlayer owner ? owner : null);
-                    if (kind.equals("water_bomb") && server.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.FIRE))
-                        server.removeBlock(pos, false);
-                });
-            arrow.level().explode(arrow, arrow.getX(), arrow.getY(), arrow.getZ(), 2.5F, fire, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
-            arrow.discard();
+        // Forge fires this before onHit. ZeldaArrow owns its explosion there, after shield reflection.
+        if (kind.endsWith("bomb") && !(arrow instanceof ZeldaArrow)) {
+            ZeldaArrow.detonate(arrow, event.getRayTraceResult(), kind);
+            if (event.getRayTraceResult() instanceof net.minecraft.world.phys.BlockHitResult) {
+                // Avoid a second switch activation via the vanilla block hit callback.
+                event.setImpactResult(ProjectileImpactEvent.ImpactResult.STOP_AT_CURRENT_NO_DAMAGE);
+            }
         }
     }
 

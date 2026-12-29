@@ -79,11 +79,15 @@ final class HookshotPull {
             target.setNoGravity(true);
             target.setDeltaMovement(motion);
         } else {
-            if (!target.level().noCollision(target, swept)) return false;
+            // Slide cleanly across floors (like ServerPlayer above) instead of aborting on downward floor touch,
+            // while still stopping immediately when blocked by walls or solid obstacles.
+            Vec3 clipped = Entity.collideBoundingBox(target, motion, target.getBoundingBox(), target.level(),
+                    target.level().getEntityCollisions(target, swept));
+            if (clipped.lengthSqr() < motion.lengthSqr() * 0.25D) return false;
             // Mob AI and item drag must not turn a constant-speed pull into a one-off knockback.
-            target.move(MoverType.SELF, motion);
+            target.move(MoverType.SELF, clipped);
             target.setDeltaMovement(Vec3.ZERO);
-            if (target.position().distanceToSqr(previousPosition) < motion.lengthSqr() * 0.25D) return false;
+            if (target.position().distanceToSqr(previousPosition) < clipped.lengthSqr() * 0.25D) return false;
         }
         target.hurtMarked = true;
         return true;

@@ -1,5 +1,6 @@
 package zeldaswordskills_remastered.block;
 
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -27,11 +28,13 @@ import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.song.SongBlockListener;
 import zeldaswordskills_remastered.song.SongDefinition;
+import zeldaswordskills_remastered.world.ZSSWorldData;
 
 @SuppressWarnings("deprecation")
 public final class GossipStoneBlock extends BaseEntityBlock implements SongBlockListener, ZSSBlockInteractions.Hookable,
         ZSSBlockInteractions.Liftable, ZSSBlockInteractions.Smashable {
     public static final BooleanProperty UNBREAKABLE = BooleanProperty.create("unbreakable");
+    private static final long FAIRY_COOLDOWN_TICKS = 7L * SharedConstants.TICKS_PER_GAME_DAY;
     public GossipStoneBlock(Properties properties) {
         super(properties); registerDefaultState(stateDefinition.any().setValue(UNBREAKABLE, false));
     }
@@ -86,14 +89,16 @@ public final class GossipStoneBlock extends BaseEntityBlock implements SongBlock
     }
     @Override public boolean onSongPlayed(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player,
                                           SongDefinition song, int strength, int affected) {
-        if (strength < 5 || level.isDay() || !(level.getBlockEntity(pos) instanceof StageNineBlockEntities.GossipStone stone)
-                || level.getGameTime() < stone.nextFairySpawn()) return false;
+        if (strength < 5 || level.isDay()) return false;
         if (!song.id().equals(ZSSContentIds.STORMS) && !song.id().equals(ZSSContentIds.SUN) && !song.id().equals(ZSSContentIds.LULLABY)) return false;
+        ZSSWorldData data = ZSSWorldData.get(level);
+        long now = level.getServer().overworld().getGameTime();
+        if (now < data.gossipFairyCooldownUntil()) return false;
         Mob fairy = ZSSRegistries.FAIRY.get().create(level);
         if (fairy == null) return false;
         fairy.moveTo(pos.getX() + .5, pos.getY() + 2, pos.getZ() + .5, 0, 0);
-        level.addFreshEntity(fairy);
-        stone.setNextFairySpawn(level.getGameTime() + 24000L);
+        if (!level.addFreshEntity(fairy)) return false;
+        data.setGossipFairyCooldownUntil(now + FAIRY_COOLDOWN_TICKS);
         if (affected == 0) level.playSound(null, pos, ZSSRegistries.SECRET_MEDLEY.get(), SoundSource.BLOCKS, 1, 1);
         return true;
     }

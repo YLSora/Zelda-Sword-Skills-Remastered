@@ -12,6 +12,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -27,7 +29,11 @@ import net.minecraftforge.event.entity.living.MobSpawnEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
+import zeldaswordskills_remastered.block.LockedChestBlock;
+import zeldaswordskills_remastered.block.MechanismBlocks;
+import zeldaswordskills_remastered.block.entity.StageNineBlockEntities;
 import zeldaswordskills_remastered.event.RoyalCastleSpawnEvents;
+import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.worldgen.*;
 
@@ -113,8 +119,10 @@ public final class RoyalCastleGameTests {
         }
         helper.assertTrue(starts == 1, "Expected exactly one persisted castle start");
         int checked = 0;
+        int skippedChecked = 0;
         int blockEntities = 0;
         int clearedAir = 0;
+        int skippedAir = 0;
         for (int tx = 0; tx < 14; tx++) for (int tz = 0; tz < 14; tz++) {
             var template = level.getStructureManager().get(ResourceLocation.fromNamespaceAndPath(ZeldaSwordSkills_Remastered.MOD_ID,
                     "royal_castle/tile_" + tx + "_" + tz)).orElseThrow();
@@ -125,8 +133,15 @@ public final class RoyalCastleGameTests {
             for (int i = 0; i < entries.size(); i++) {
                 var entry = entries.getCompound(i);
                 var p = entry.getList("pos", 3);
-                occupied.set((p.getInt(1) * 16 + p.getInt(2)) * 16 + p.getInt(0));
-                BlockPos pos = site.origin().offset(tx * 16 + p.getInt(0), p.getInt(1), tz * 16 + p.getInt(2));
+                int rx = tx * 16 + p.getInt(0);
+                int ry = p.getInt(1);
+                int rz = tz * 16 + p.getInt(2);
+                occupied.set((ry * 16 + p.getInt(2)) * 16 + p.getInt(0));
+                if (RoyalCrestCrypt.isTemplateOverride(rx, ry, rz)) {
+                    skippedChecked++;
+                    continue;
+                }
+                BlockPos pos = site.origin().offset(rx, ry, rz);
                 var expected = net.minecraft.nbt.NbtUtils.readBlockState(level.holderLookup(Registries.BLOCK), palette.getCompound(entry.getInt("state")));
                 helper.assertTrue(level.getBlockState(pos).equals(expected), "Template mismatch at " + pos + ": " + level.getBlockState(pos) + " expected " + expected);
                 if (entry.contains("nbt")) {
@@ -138,18 +153,129 @@ public final class RoyalCastleGameTests {
             for (int y = 0; y < 96; y++) for (int z = 0; z < template.getSize().getZ(); z++) {
                 for (int x = 0; x < template.getSize().getX(); x++) {
                     if (occupied.get((y * 16 + z) * 16 + x)) continue;
-                    BlockPos pos = site.origin().offset(tx * 16 + x, y, tz * 16 + z);
+                    int rx = tx * 16 + x;
+                    int rz = tz * 16 + z;
+                    if (RoyalCrestCrypt.isTemplateOverride(rx, y, rz)) {
+                        skippedAir++;
+                        continue;
+                    }
+                    BlockPos pos = site.origin().offset(rx, y, rz);
                     helper.assertTrue(level.getBlockState(pos).isAir(), "Template air was not cleared at " + pos);
                     clearedAir++;
                 }
             }
         }
-        helper.assertTrue(checked == 338596 && blockEntities == 30, "Template block/entity counts changed");
-        helper.assertTrue(clearedAir == 4140380, "Template air volume changed");
+        helper.assertTrue(checked + skippedChecked == 338596 && blockEntities == 30,
+                "Template block/entity counts changed: checked=" + checked + " skipped=" + skippedChecked + " blockEntities=" + blockEntities);
+        helper.assertTrue(clearedAir + skippedAir == 4140380,
+                "Template air volume changed: clearedAir=" + clearedAir + " skippedAir=" + skippedAir);
+        helper.assertTrue(skippedChecked > 0 && skippedAir == 4,
+                "Unexpected Royal Crest Crypt override counts: skippedChecked=" + skippedChecked + " skippedAir=" + skippedAir);
+        verifyRoyalCrestCrypt(helper, site);
         helper.assertTrue(RoyalCastleWorldData.get(level.getServer().getLevel(Level.NETHER)) == null, "Castle leaked into Nether");
         level.getDataStorage().save();
-        ZeldaSwordSkills_Remastered.LOGGER.info("Royal castle world verified: site={} chunks={} blocks={} blockEntities={}", site, chunks.size(), checked, blockEntities);
+        ZeldaSwordSkills_Remastered.LOGGER.info("Royal castle world verified: site={} chunks={} blocks={} skippedBlocks={} blockEntities={}",
+                site, chunks.size(), checked, skippedChecked, blockEntities);
         helper.succeed();
+    }
+
+    private static void verifyRoyalCrestCrypt(GameTestHelper helper, RoyalCastleSite site) {
+        var level = helper.getLevel();
+        BlockPos origin = site.origin();
+
+        // 1. Hall 2x2 TIME_BLOCK[ETHEREAL=false] hatch (zero Gossip Stones in hall or crypt!)
+        int hatchCount = 0;
+        for (BlockPos rel : BlockPos.betweenClosed(RoyalCrestCrypt.HATCH_MIN, RoyalCrestCrypt.HATCH_MAX)) {
+            var state = level.getBlockState(origin.offset(rel));
+            helper.assertTrue(state.is(ZSSRegistries.TIME_BLOCK.get()) && !state.getValue(MechanismBlocks.TimeBlock.ETHEREAL),
+                    "Expected solid TIME_BLOCK hatch at " + rel + ", found " + state);
+            hatchCount++;
+        }
+        helper.assertTrue(hatchCount == 4, "Expected 4 Time Block hatch tiles, found " + hatchCount);
+
+        // 2. Zero Gossip Stones, zero Inscriptions, zero IRON_BARS, zero vanilla IRON_DOOR, zero redstone/carpets, zero bombable SecretStone across crypt
+        BoundingBox cryptBox = RoyalCrestCrypt.bounds(site);
+        int downstairsTimeBlocks = 0;
+        // The enlarged crypt also lies below rooms belonging to the castle template.
+        // The hall hatch is checked separately above.
+        for (BlockPos pos : BlockPos.betweenClosed(cryptBox.minX(), cryptBox.minY(), cryptBox.minZ(),
+                cryptBox.maxX(), origin.getY() - 1, cryptBox.maxZ())) {
+            var st = level.getBlockState(pos);
+            helper.assertTrue(!st.is(ZSSRegistries.GOSSIP_STONE.get()),
+                    "Royal Crest Crypt must not contain any GOSSIP_STONE at " + pos);
+            helper.assertTrue(!st.is(ZSSRegistries.INSCRIPTION.get()),
+                    "Royal Crest Crypt must not contain any song INSCRIPTION blocks at " + pos);
+            helper.assertTrue(!st.is(Blocks.IRON_BARS),
+                    "Royal Crest Crypt must not contain any IRON_BARS at " + pos);
+            helper.assertTrue(!st.is(Blocks.IRON_DOOR),
+                    "Royal Crest Crypt must not contain any vanilla IRON_DOOR at " + pos);
+            helper.assertTrue(!st.is(Blocks.REDSTONE_WIRE) && !st.is(Blocks.REDSTONE_LAMP),
+                    "Royal Crest Crypt must not contain legacy redstone wiring/lamps at " + pos);
+            helper.assertTrue(!(st.getBlock() instanceof MechanismBlocks.SecretStone
+                            && !st.getValue(MechanismBlocks.SecretStone.UNBREAKABLE)),
+                    "Royal Crest Crypt must not contain any bombable SecretStone at " + pos);
+            if (st.is(ZSSRegistries.TIME_BLOCK.get())) {
+                downstairsTimeBlocks++;
+            }
+        }
+        helper.assertTrue(downstairsTimeBlocks == 13,
+                "Expected twelve phase gate tiles and the observatory shutter, found " + downstairsTimeBlocks);
+
+        // 3. Multi-tool single-floor event-driven puzzle anchors
+        helper.assertTrue(level.getBlockState(origin.offset(RoyalCrestCrypt.WEST_LEVER)).is(ZSSRegistries.LEVER_GIANT.get()),
+                "Missing West Royal Wing LEVER_GIANT");
+        helper.assertTrue(level.getBlockState(origin.offset(RoyalCrestCrypt.WEST_GATE)).is(ZSSRegistries.PUZZLE_GATE.get()),
+                "Missing West Royal Wing PUZZLE_GATE");
+        helper.assertTrue(level.getBlockState(origin.offset(RoyalCrestCrypt.WEST_HOOK_TARGET)).is(ZSSRegistries.HOOK_TARGET_ALL.get()),
+                "Missing West Royal Balcony HOOK_TARGET_ALL");
+        helper.assertTrue(level.getBlockState(origin.offset(RoyalCrestCrypt.WEST_LIGHT_BLOCK)).is(ZSSRegistries.LIGHT_BLOCK.get()),
+                "Missing West Royal Balcony LIGHT_BLOCK");
+        for (BlockPos peg : RoyalCrestCrypt.EAST_PEGS) {
+            helper.assertTrue(level.getBlockState(origin.offset(peg)).is(ZSSRegistries.PEG_WOODEN.get()),
+                    "Missing East Royal Wing PEG_WOODEN at " + peg);
+        }
+        helper.assertTrue(level.getBlockState(origin.offset(RoyalCrestCrypt.CENTRAL_SOCKET)).is(ZSSRegistries.WEIGHT_SOCKET.get()),
+                "Missing Central Royal Atrium WEIGHT_SOCKET");
+        helper.assertTrue(level.getBlockState(origin.offset(RoyalCrestCrypt.MAIN_KEY_CTRL)).is(ZSSRegistries.PUZZLE_CONTROLLER.get()),
+                "Missing Central MAIN_KEY_CTRL");
+        helper.assertTrue(level.getBlockState(origin.offset(RoyalCrestCrypt.SANCTUM_DOOR)).is(ZSSRegistries.DUNGEON_IRON_DOOR.get()),
+                "Missing key-only DUNGEON_IRON_DOOR at Royal Sanctum");
+
+        // 4. Inner Royal Seal: 4 ROYAL_BLOCK[ETHEREAL=false]
+        int sealBlocks = 0;
+        for (BlockPos rel : BlockPos.betweenClosed(RoyalCrestCrypt.INNER_SEAL_MIN, RoyalCrestCrypt.INNER_SEAL_MAX)) {
+            var state = level.getBlockState(origin.offset(rel));
+            helper.assertTrue(state.is(ZSSRegistries.ROYAL_BLOCK.get()) && !state.getValue(MechanismBlocks.TimeBlock.ETHEREAL),
+                    "Expected solid ROYAL_BLOCK inner seal at " + rel + ", found " + state);
+            sealBlocks++;
+        }
+        helper.assertTrue(sealBlocks == 4, "Expected 4 Royal Block inner seal tiles, found " + sealBlocks);
+
+        // A visible main prize, with the royal loot table, even before playing the lullaby.
+        BlockPos reward = origin.offset(RoyalCrestCrypt.ROYAL_REWARD_CHEST);
+        helper.assertTrue(level.getBlockState(reward).is(Blocks.CHEST)
+                        && level.getBlockState(reward.above()).isAir()
+                        && level.getBlockEntity(reward) instanceof RandomizableContainerBlockEntity chest
+                        && chest.saveWithoutMetadata().getString("LootTable").equals(
+                                zeldaswordskills_remastered.data.DungeonLootTables.ROYAL_CRYPT.toString()),
+                "Royal sanctuary reward chest or loot table missing at " + reward);
+        helper.assertTrue(level.getBlockState(origin.offset(RoyalCrestCrypt.OBSERVATORY_CRYSTAL)).is(ZSSRegistries.CRYSTAL_SWITCH.get())
+                        && level.getBlockState(origin.offset(RoyalCrestCrypt.VAULT_GATE)).is(ZSSRegistries.PUZZLE_GATE.get()),
+                "Expanded royal crypt was clipped at a chunk boundary");
+
+        // Optional hidden reliquary and bonus chest.
+        BlockPos invisibleChestPos = origin.offset(RoyalCrestCrypt.ROYAL_INVISIBLE_CHEST);
+        var invisibleState = level.getBlockState(invisibleChestPos);
+        helper.assertTrue(invisibleState.is(ZSSRegistries.CHEST_INVISIBLE.get())
+                && !invisibleState.getValue(LockedChestBlock.VISIBLE)
+                && !invisibleState.getValue(LockedChestBlock.UNLOCKED)
+                && level.getBlockEntity(invisibleChestPos) instanceof StageNineBlockEntities.Storage,
+                "Missing hidden CHEST_INVISIBLE at " + invisibleChestPos + ": " + invisibleState);
+
+        BlockPos bonusChestPos = origin.offset(RoyalCrestCrypt.ROYAL_BONUS_CHEST);
+        helper.assertTrue(level.getBlockState(bonusChestPos).is(Blocks.CHEST)
+                && level.getBlockEntity(bonusChestPos) instanceof RandomizableContainerBlockEntity,
+                "Missing Royal Bonus Chest at " + bonusChestPos);
     }
 
     private static void verifyExclusionHook(GameTestHelper helper, RoyalCastleSite site) {

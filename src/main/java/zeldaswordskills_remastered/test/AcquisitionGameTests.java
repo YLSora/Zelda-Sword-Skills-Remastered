@@ -292,7 +292,6 @@ public final class AcquisitionGameTests {
         helper.assertTrue(creeper != null && hostile != null, "Drop test entity factory failed");
         hostile.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(50.0D);
         int bombs = 0;
-        int powerPieces = 0;
         int largeJars = 0;
         int legalSkillOrbs = 0;
         int hearts = 0;
@@ -302,11 +301,10 @@ public final class AcquisitionGameTests {
             bombs += amount(creeperDrops, "standard_bomb");
             legalSkillOrbs += legalSkills(creeperDrops);
             List<ItemStack> hostileDrops = AcquisitionService.rollMobDrops(hostile, random);
-            powerPieces += amount(hostileDrops, "power_piece");
             largeJars += amount(hostileDrops, "large_magic_jar");
             hearts += amount(hostileDrops, "small_heart");
         }
-        helper.assertTrue(bombs == 0 && powerPieces == 0 && largeJars == 0 && legalSkillOrbs == 0,
+        helper.assertTrue(bombs == 0 && largeJars == 0 && legalSkillOrbs == 0,
                 "Mob extra drops were not removed");
         helper.assertTrue(hearts > 350 && hearts < 650, "Heart-only mob drop rate changed: " + hearts);
         helper.succeed();

@@ -44,11 +44,13 @@ minecraft {
 
         client {
             workingDirectory project.file('run/client')
+            jvmArgs '-Xms1G', '-Xmx4G', '-XX:+UseG1GC', '-XX:MaxGCPauseMillis=50', '-XX:+ParallelRefProcEnabled', '-XX:G1HeapRegionSize=16M', '-Dmax.bg.threads=6'
             property 'forge.enabledGameTestNamespaces', mod_id
         }
 
         server {
             workingDirectory project.file('run/server')
+            jvmArgs '-Xms512M', '-Xmx4G', '-XX:+UseG1GC', '-Dmax.bg.threads=6'
             property 'forge.enabledGameTestNamespaces', mod_id
             args '--nogui'
         }
@@ -56,6 +58,7 @@ minecraft {
         gameTestServer {
             workingDirectory project.file(project.hasProperty('royalCastleTests') ? 'run/royal-castle-gametest' : 'run/gametest')
             property 'forge.enabledGameTestNamespaces', project.hasProperty('royalCastleTests') ? 'zss_royal_castle_tests' : 'minecraft'
+            jvmArgs '-Xms512M', '-Xmx4G', '-XX:+UseG1GC', '-Dmax.bg.threads=6'
         }
 
         data {
@@ -130,6 +133,8 @@ tasks.named('processResources', ProcessResources).configure {
 
 tasks.named('jar', Jar).configure {
     archiveFileName = "ZeldaSwordSkills_Remaster_${minecraft_version}_${mod_version}.jar"
+    // GameTests run from the development classpath, not from the installed mod.
+    exclude 'zeldaswordskills_remastered/test/**', '**/*GameTests*.class', '.cache/**'
     preserveFileTimestamps = false
     reproducibleFileOrder = true
 
@@ -145,6 +150,10 @@ tasks.named('jar', Jar).configure {
         ])
     }
     finalizedBy 'reobfJar'
+}
+
+tasks.named('sourcesJar', Jar).configure {
+    exclude '.cache/**'
 }
 
 tasks.withType(JavaCompile).configureEach {

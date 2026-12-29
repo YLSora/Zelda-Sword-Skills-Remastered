@@ -1,6 +1,7 @@
 package zeldaswordskills_remastered.event;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.event.entity.player.AdvancementEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.TickEvent;
@@ -14,6 +15,7 @@ import zeldaswordskills_remastered.combat.AdvancedSwordSkills;
 import zeldaswordskills_remastered.quest.QuestService;
 import zeldaswordskills_remastered.progression.AcquisitionService;
 import zeldaswordskills_remastered.progression.ZSSAdvancementService;
+import zeldaswordskills_remastered.entity.NaviDialogueService;
 import zeldaswordskills_remastered.entity.NaviService;
 import zeldaswordskills_remastered.entity.NaviCreature;
 
@@ -77,8 +79,18 @@ public final class ZSSPlayerEvents {
     }
 
     @SubscribeEvent
+    public static void advancementEarned(AdvancementEvent.AdvancementEarnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            NaviDialogueService.onAdvancementEarned(player, event.getAdvancement());
+        }
+    }
+
+    @SubscribeEvent
     public static void tickNavi(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) NaviService.tick(event.getServer());
+        if (event.phase == TickEvent.Phase.END) {
+            NaviService.tick(event.getServer());
+            NaviDialogueService.tick(event.getServer());
+        }
     }
 
     @SubscribeEvent
@@ -102,6 +114,7 @@ public final class ZSSPlayerEvents {
             ZSSCapabilities.get(player).ifPresent(data -> AcquisitionService.initializePlayer(player, data));
             ZSSCapabilities.get(player).ifPresent(data -> ZSSAdvancementService.initialize(player, data));
             ZSSNetwork.syncPlayerData(player);
+            SecretRoomRestrictions.sync(player);
             ZSSCapabilities.get(player).ifPresent(data -> ZSSNetwork.syncCombatState(player, data.combat()));
         }
     }

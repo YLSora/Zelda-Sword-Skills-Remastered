@@ -165,7 +165,7 @@ public final class MagicMirrorGameTests {
         }
     }
 
-    private static ServerPlayer testPlayer(GameTestHelper helper) {
+    static ServerPlayer testPlayer(GameTestHelper helper) {
         var server = helper.getLevel().getServer();
         var player = new ServerPlayer(server, helper.getLevel(), new GameProfile(UUID.randomUUID(), "[ZSS_Mirror]"));
         player.connection = new ServerGamePacketListenerImpl(server, new Connection(PacketFlow.SERVERBOUND), player) {

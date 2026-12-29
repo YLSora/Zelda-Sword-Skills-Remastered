@@ -1,0 +1,56 @@
+{
+  "variants": {
+    "active=false,facing=down": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_off",
+      "x": 180
+    },
+    "active=false,facing=east": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_off",
+      "x": 90,
+      "y": 90
+    },
+    "active=false,facing=north": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_off",
+      "x": 90
+    },
+    "active=false,facing=south": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_off",
+      "x": 90,
+      "y": 180
+    },
+    "active=false,facing=up": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_off"
+    },
+    "active=false,facing=west": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_off",
+      "x": 90,
+      "y": 270
+    },
+    "active=true,facing=down": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_on",
+      "x": 180
+    },
+    "active=true,facing=east": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_on",
+      "x": 90,
+      "y": 90
+    },
+    "active=true,facing=north": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_on",
+      "x": 90
+    },
+    "active=true,facing=south": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_on",
+      "x": 90,
+      "y": 180
+    },
+    "active=true,facing=up": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_on"
+    },
+    "active=true,facing=west": {
+      "model": "zeldaswordskills_remastered:block/weight_socket_on",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

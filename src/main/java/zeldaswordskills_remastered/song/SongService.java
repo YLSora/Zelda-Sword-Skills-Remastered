@@ -22,15 +22,14 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
+import zeldaswordskills_remastered.block.entity.PuzzleControllerBlockEntity;
 import zeldaswordskills_remastered.capability.ZSSPlayerData;
-import zeldaswordskills_remastered.config.ZSSConfig;
 import zeldaswordskills_remastered.item.InstrumentItem;
 import zeldaswordskills_remastered.network.SongStateMessage;
 import zeldaswordskills_remastered.network.ZSSNetwork;
-import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.progression.ZSSAdvancementService;
+import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
-import zeldaswordskills_remastered.world.ZSSWorldData;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +40,6 @@ public final class SongService {
     public static final int MAX_NOTIFY_TARGETS = 16;
     public static final int RECOGNITION_TICKS = 60;
     public static final long SCARECROW_CONFIRM_DELAY = 7L * 24000L;
-    private static final ResourceLocation LON_LON_COW = ResourceLocation.fromNamespaceAndPath("zeldaswordskills_remastered", "lon_lon_cow");
 
     private SongService() {
     }
@@ -88,12 +86,12 @@ public final class SongService {
         }
         Optional<SongDefinition> exact = SongCatalog.exact(state.notes(), data.songs());
         if (exact.isPresent()) {
-            match(player, data, exact.get().id(), exact.get().minimumDuration());
+            completeImmediately(player, data, exact.get().id(), instrument.item().songStrength());
             return;
         }
         List<SongNote> custom = scarecrowNotes(data);
         if (data.songs().contains(ZSSContentIds.SCARECROW) && custom.equals(state.notes())) {
-            match(player, data, ZSSContentIds.SCARECROW, 160);
+            completeImmediately(player, data, ZSSContentIds.SCARECROW, instrument.item().songStrength());
             return;
         }
         boolean prefix = SongCatalog.isLearnedPrefix(state.notes(), data.songs())
@@ -128,26 +126,26 @@ public final class SongService {
             return;
         }
         if (now < state.completionDeadline()) return;
-        ResourceLocation song = state.matchedSong();
-        int strength = instrument.item().songStrength();
-        boolean success = perform(player, data, song, strength);
-        List<SongNote> notes = state.hudNotes();
-        state.reset();
-        SongStateMessage.Status status = success ? SongStateMessage.Status.SUCCESS
-                : strength < 5 ? SongStateMessage.Status.INSTRUMENT_TOO_WEAK : SongStateMessage.Status.EFFECT_FAILED;
-        ZSSNetwork.syncSongState(player, new SongStateMessage(status,
-                notes, Optional.of(song), 0L, false));
-        ZSSNetwork.syncPlayerData(player);
+        completeImmediately(player, data, state.matchedSong(), instrument.item().songStrength());
     }
 
-    private static void match(ServerPlayer player, ZSSPlayerData data, ResourceLocation song, int duration) {
-        long deadline = player.level().getGameTime() + duration;
-        data.songState().match(song, deadline);
-        player.level().playSound(null, player.blockPosition(), ZSSRegistries.SECRET_MEDLEY.get(),
-                SoundSource.PLAYERS, 1.0F, 1.0F);
+    /**
+     * Triggers the recognized song's melody and world effect immediately without any countdown delay.
+     * Puzzle-discovery audio ({@code SECRET_MEDLEY}) is played at most once by the first reacting listener.
+     */
+    private static void completeImmediately(ServerPlayer player, ZSSPlayerData data, ResourceLocation song, int strength) {
         var sound = ZSSRegistries.SONG_SOUNDS.get(song);
-        if (sound != null) player.level().playSound(null, player.blockPosition(), sound.get(), SoundSource.RECORDS, 1.0F, 1.0F);
-        sync(player, data, SongStateMessage.Status.MATCHED, Optional.of(song), deadline);
+        if (sound != null) {
+            player.level().playSound(null, player.blockPosition(), sound.get(), SoundSource.RECORDS, 1.0F, 1.0F);
+        }
+        List<SongNote> notes = data.songState().hudNotes();
+        boolean success = perform(player, data, song, strength);
+        data.songState().reset();
+        data.songState().recordCompleted(song);
+        SongStateMessage.Status status = success ? SongStateMessage.Status.SUCCESS
+                : strength < 5 ? SongStateMessage.Status.INSTRUMENT_TOO_WEAK : SongStateMessage.Status.EFFECT_FAILED;
+        ZSSNetwork.syncSongState(player, new SongStateMessage(status, notes, Optional.of(song), 0L, false));
+        ZSSNetwork.syncPlayerData(player);
     }
 
     private static void handleScarecrowEntry(ServerPlayer player, ZSSPlayerData data) {
@@ -176,6 +174,7 @@ public final class SongService {
         data.learnSong(ZSSContentIds.SCARECROW);
         ZSSAdvancementService.songLearned(player, ZSSContentIds.SCARECROW, data.songs().size());
         data.songState().reset();
+        data.songState().recordCompleted(ZSSContentIds.SCARECROW);
         player.level().playSound(null, player.blockPosition(), ZSSRegistries.SUCCESS.get(), SoundSource.PLAYERS, 1.0F, 1.0F);
         ZSSNetwork.syncSongState(player, new SongStateMessage(SongStateMessage.Status.SUCCESS, notes,
                 Optional.of(ZSSContentIds.SCARECROW), 0L, true));
@@ -193,18 +192,18 @@ public final class SongService {
 
     private static boolean perform(ServerPlayer player, ZSSPlayerData data, ResourceLocation songId, int strength) {
         SongDefinition definition = SongCatalog.get(songId).orElse(null);
-        if (definition != null) notifyListeners(player, definition, strength, 8);
-        if (songId.equals(ZSSContentIds.SCARECROW)) return successSound(player);
-        if (songId.equals(ZSSContentIds.EPONA)) return epona(player, data, strength);
-        if (songId.equals(ZSSContentIds.HEALING)) return healing(player, data, strength);
-        if (songId.equals(ZSSContentIds.SOARING)) return soaring(player, strength);
-        if (songId.equals(ZSSContentIds.STORMS)) return storms(player, strength);
-        if (songId.equals(ZSSContentIds.SUN)) return sun(player, strength);
-        if (isWarpSong(songId)) return warp(player, data, songId, strength);
-        return successSound(player);
+        int affected = definition != null ? notifyListeners(player, definition, strength, 8) : 0;
+        if (songId.equals(ZSSContentIds.SCARECROW)) return affected > 0 || successSound(player);
+        if (songId.equals(ZSSContentIds.EPONA)) return epona(player, data, strength, affected);
+        if (songId.equals(ZSSContentIds.HEALING)) return healing(player, data, strength, affected);
+        if (songId.equals(ZSSContentIds.SOARING)) return soaring(player, strength, affected);
+        if (songId.equals(ZSSContentIds.STORMS)) return storms(player, strength, affected);
+        if (songId.equals(ZSSContentIds.SUN)) return sun(player, strength, affected);
+        if (isWarpSong(songId)) return warp(player, data, songId, strength, affected);
+        return affected > 0 || successSound(player);
     }
 
-    private static boolean epona(ServerPlayer player, ZSSPlayerData data, int strength) {
+    private static boolean epona(ServerPlayer player, ZSSPlayerData data, int strength, int affected) {
         AABB bounds = player.getBoundingBox().inflate(8.0D, 4.0D, 8.0D);
         for (AbstractHorse horse : player.level().getEntitiesOfClass(AbstractHorse.class, bounds)) {
             if (!horse.isTamed()) horse.tameWithName(player);
@@ -226,19 +225,19 @@ public final class SongService {
         if (safe == null) return false;
         horse.teleportTo(safe.x, safe.y, safe.z);
         data.setHorse(horse.getUUID(), horse.chunkPosition().toLong());
-        return successSound(player);
+        return affected > 0 || successSound(player);
     }
 
-    private static boolean healing(ServerPlayer player, ZSSPlayerData data, int strength) {
+    private static boolean healing(ServerPlayer player, ZSSPlayerData data, int strength, int affected) {
         long now = player.server.overworld().getGameTime();
         if (strength < 5 || player.getHealth() >= player.getMaxHealth() || now < data.healingCooldownUntil()) return false;
         player.removeAllEffects();
         player.setHealth(player.getMaxHealth());
         data.setHealingCooldownUntil(now + 24000L);
-        return successSound(player);
+        return affected > 0 || successSound(player);
     }
 
-    private static boolean soaring(ServerPlayer player, int strength) {
+    private static boolean soaring(ServerPlayer player, int strength, int affected) {
         if (strength < 5 || player.level().dimension().equals(Level.NETHER) || player.level().dimension().equals(Level.END)) return false;
         ServerLevel level = player.serverLevel();
         BlockPos destination = null;
@@ -250,36 +249,29 @@ public final class SongService {
         if (safe == null) return false;
         player.stopRiding();
         player.teleportTo(level, safe.x, safe.y, safe.z, player.getYRot(), player.getXRot());
-        return successSound(player);
+        return affected > 0 || successSound(player);
     }
 
-    private static boolean storms(ServerPlayer player, int strength) {
+    private static boolean storms(ServerPlayer player, int strength, int affected) {
         if (strength < 5) return false;
         ServerLevel overworld = player.server.overworld();
-        long now = overworld.getGameTime();
-        ZSSWorldData worldData = ZSSWorldData.get(overworld);
-        if (!player.isCreative() && now < worldData.weatherSongCooldownUntil()) return false;
-        if (overworld.isRaining()) overworld.setWeatherParameters(2000, 0, false, false);
+        if (overworld.getLevelData().isRaining()) overworld.setWeatherParameters(2000, 0, false, false);
         else overworld.setWeatherParameters(0, 2000, true, true);
-        worldData.setWeatherSongCooldownUntil(now + ZSSConfig.SERVER.weatherSongCooldownTicks.get());
-        return successSound(player);
+        PuzzleControllerBlockEntity.notifyNearby(player.serverLevel(), player.blockPosition());
+        return affected > 0 || successSound(player);
     }
 
-    private static boolean sun(ServerPlayer player, int strength) {
+    private static boolean sun(ServerPlayer player, int strength, int affected) {
         if (strength < 5) return false;
-        ServerLevel overworld = player.server.overworld();
-        long now = overworld.getGameTime();
-        ZSSWorldData worldData = ZSSWorldData.get(overworld);
-        if (!player.isCreative() && now < worldData.timeSongCooldownUntil()) return false;
-        long dayTime = overworld.getDayTime();
+        long dayTime = player.server.overworld().getDayTime();
         long withinDay = Math.floorMod(dayTime, 24000L);
         long advance = withinDay < 12000L ? 12000L - withinDay : 24000L - withinDay;
         for (ServerLevel level : player.server.getAllLevels()) level.setDayTime(level.getDayTime() + advance);
-        worldData.setTimeSongCooldownUntil(now + ZSSConfig.SERVER.timeSongCooldownTicks.get());
-        return successSound(player);
+        PuzzleControllerBlockEntity.notifyNearby(player.serverLevel(), player.blockPosition());
+        return affected > 0 || successSound(player);
     }
 
-    private static boolean warp(ServerPlayer player, ZSSPlayerData data, ResourceLocation songId, int strength) {
+    private static boolean warp(ServerPlayer player, ZSSPlayerData data, ResourceLocation songId, int strength, int affected) {
         if (strength < 5) return false;
         ZSSPlayerData.WarpPoint warp = data.warpPoints().get(songId);
         if (warp == null) return false;
@@ -293,7 +285,7 @@ public final class SongService {
         if (safe == null) return false;
         player.stopRiding();
         player.teleportTo(targetLevel, safe.x, safe.y, safe.z, player.getYRot(), player.getXRot());
-        return successSound(player);
+        return affected > 0 || successSound(player);
     }
 
     public static int notifyListeners(ServerPlayer player, SongDefinition song, int strength, int requestedRadius) {
@@ -327,6 +319,11 @@ public final class SongService {
             if (level.noCollision(entity, box)) return new Vec3(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
         }
         return null;
+    }
+
+    public static boolean isPlayingOcarinaOfTime(ServerPlayer player) {
+        HeldInstrument instrument = heldInstrument(player);
+        return instrument != null && instrument.item() == ZSSRegistries.OCARINA_OF_TIME.get();
     }
 
     private static HeldInstrument heldInstrument(ServerPlayer player) {

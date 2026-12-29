@@ -25,6 +25,8 @@ import net.minecraft.world.entity.projectile.AbstractHurtingProjectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import zeldaswordskills_remastered.item.EquipmentItem;
+import zeldaswordskills_remastered.item.HoverBoots;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -208,8 +210,7 @@ public final class AdvancedSwordSkills {
         if (!data.combat().acceptDodgeTap(now, movement)) return;
         boolean backward = movement.dot(Vec3.directionFromRotation(0.0F, player.getYRot())) < -0.5D;
         data.combat().startDodge(now, level);
-        var groundPos = player.getOnPos();
-        float friction = player.level().getBlockState(groundPos).getFriction(player.level(), groundPos, player);
+        float friction = HoverBoots.friction(player);
         double speed = dodgeImpulseSpeed(friction) * (backward ? 0.5D : 1.0D);
         LivingEntity target = TargetingService.getLockedTarget(player, data).orElse(null);
         data.combat().flashAssault().startDodge(now, target == null ? -1 : target.getId());
@@ -343,8 +344,7 @@ public final class AdvancedSwordSkills {
         if (direction.lengthSqr() < 1.0E-6D) return;
         if (continued && !data.consumeMagic(10.0F)) return;
         direction = direction.normalize();
-        var groundPos = player.getOnPos();
-        float friction = player.level().getBlockState(groundPos).getFriction(player.level(), groundPos, player);
+        float friction = HoverBoots.friction(player);
         // Same one-shot impulse as Dodge: replacing the existing horizontal motion means the
         // walking speed the player already had never adds to the dash distance.
         double speed = dashImpulseSpeed(level, friction);
@@ -576,24 +576,44 @@ public final class AdvancedSwordSkills {
     private static void swordBeam(ServerPlayer player, ZSSPlayerData data) {
         int level = level(data, ZSSContentIds.SWORD_BEAM);
         long now = player.level().getGameTime();
-        if (level <= 0 || !TargetingService.isHoldingSword(player) || !player.onGround() || !player.isShiftKeyDown()
-                || player.getAttackStrengthScale(0.5F) < 0.9F
-                || !fullHealth(player) || data.combat().swordBeamCoolingDown(now)) return;
+        boolean fierce = EquipmentItem.isWearingMask(player, EquipmentItem.Gear.FIERCE_DEITY_MASK);
+        if (level <= 0 || !TargetingService.isHoldingSword(player) || !player.isShiftKeyDown()
+                || (!fierce && player.getAttackStrengthScale(0.5F) < 0.9F)
+                || !fullHealth(player)
+                || (!fierce && data.combat().swordBeamCoolingDown(now))) return;
         float multiplier = switch (level) {
-            case 1 -> 0.30F;
-            case 2 -> 0.40F;
-            case 3 -> 0.50F;
-            case 4 -> 0.60F;
-            default -> 0.75F;
+            case 1 -> 0.50F;
+            case 2 -> 0.60F;
+            case 3 -> 0.75F;
+            case 4 -> 0.85F;
+            default -> 1.00F;
+        };
+        float range = switch (level) {
+            case 1 -> 9.0F;
+            case 2 -> 12.0F;
+            case 3 -> 15.0F;
+            case 4 -> 18.0F;
+            default -> 24.0F;
         };
         float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE) * multiplier;
-        SwordBeam beam = new SwordBeam(player.level(), player, damage, 8.0F + level, isMasterSword(player.getMainHandItem()));
+        if (fierce) {
+            damage *= 1.5F;
+            range *= 1.5F;
+        }
+        ItemStack mainHand = player.getMainHandItem();
+        SwordBeam beam = new SwordBeam(player.level(), player, damage, range,
+                isMasterSword(mainHand), !isTrueMasterSword(mainHand),
+                fierce ? 1.5F : 1.0F, fierce);
         if (!player.level().addFreshEntity(beam)) {
             beam.discard();
             return;
         }
-        data.combat().startSwordBeamCooldown(now);
-        player.resetAttackStrengthTicker();
+        if (!fierce) {
+            data.combat().startSwordBeamCooldown(now);
+            player.resetAttackStrengthTicker();
+        }
+        player.level().playSound(null, player.blockPosition(), ZSSRegistries.WHOOSH.get(),
+                SoundSource.PLAYERS, 0.5F, 0.65F + player.getRandom().nextFloat() * 0.15F);
         player.swing(InteractionHand.MAIN_HAND, true);
     }
 
@@ -675,7 +695,7 @@ public final class AdvancedSwordSkills {
     private static void doubleJump(ServerPlayer player, ZSSPlayerData data) {
         int level = level(data, ZSSContentIds.DOUBLE_JUMP);
         if (level <= 0 || !player.isAlive() || player.isSpectator() || player.isPassenger()
-                || player.onGround() || player.isFallFlying()) return;
+                || player.onGround() || player.isFallFlying() || HoverBoots.hovering(player)) return;
         if (!data.combat().useDoubleJump(player.level().getGameTime())) return;
         // Replace the vertical velocity exactly like a vanilla jump, so the height depends only on
         // the skill level rather than on the fall speed at the moment the jump is pressed. The
@@ -1007,10 +1027,15 @@ public final class AdvancedSwordSkills {
                 && (id.getPath().equals("master_sword") || id.getPath().equals("true_master_sword"));
     }
 
+    private static boolean isTrueMasterSword(ItemStack stack) {
+        ResourceLocation id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+        return id != null && id.getNamespace().equals(ZeldaSwordSkills_Remastered.MOD_ID)
+                && id.getPath().equals("true_master_sword");
+    }
+
     /** Four blocks on level ground, retaining vanilla lift, resistance and knockback events. */
     private static void knockBackSwordBreak(LivingEntity target, LivingEntity source) {
-        var pos = target.getOnPos();
-        float friction = target.level().getBlockState(pos).getFriction(target.level(), pos, target);
+        float friction = HoverBoots.friction(target);
         Vec3 away = horizontal(target.position().subtract(source.position()));
         if (away.lengthSqr() < 1.0E-6D) away = Vec3.directionFromRotation(0.0F, source.getYRot());
         // Replace pre-existing horizontal momentum, including hurt()'s ordinary knockback.

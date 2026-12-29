@@ -31,7 +31,9 @@ import zeldaswordskills_remastered.combat.PlayerCombatState;
 import zeldaswordskills_remastered.combat.TargetingService;
 import zeldaswordskills_remastered.client.screen.InstrumentHudScreen;
 import zeldaswordskills_remastered.item.InstrumentItem;
+import zeldaswordskills_remastered.item.HoverBoots;
 import zeldaswordskills_remastered.item.BombBagItem;
+import zeldaswordskills_remastered.item.EquipmentItem;
 import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.song.ScarecrowStructure;
@@ -75,6 +77,7 @@ public final class ZSSClientGameplay {
     private static int dashCooldownUntil;
     private static int risingCutUntil;
     private static int risingCutCooldownUntil;
+    private static int swordBeamCooldownUntil;
     private static boolean sneakWasDown;
     /** Absolute tick the client's own Parry window ends at; zero when none is open. */
     private static int parryWindowUntil;
@@ -168,6 +171,7 @@ public final class ZSSClientGameplay {
         dashCooldownUntil = 0;
         risingCutUntil = 0;
         risingCutCooldownUntil = 0;
+        swordBeamCooldownUntil = 0;
         sneakWasDown = false;
         sneakPressedOnGround = false;
         parryWindowUntil = 0;
@@ -229,6 +233,7 @@ public final class ZSSClientGameplay {
             return;
         }
         while (ZSSKeyMappings.SKILL_BOOK.consumeClick()) minecraft.setScreen(new zeldaswordskills_remastered.client.screen.SkillBookScreen());
+        while (ZSSKeyMappings.MAGIC_BAR_LAYOUT.consumeClick()) minecraft.setScreen(new zeldaswordskills_remastered.client.screen.MagicBarLayoutScreen(null));
         while (ZSSKeyMappings.TARGET.consumeClick()) {
             ZSSNetwork.sendTargetIntent(ZSSClientCombatState.hasTarget() ? TargetIntentMessage.Action.NEXT : TargetIntentMessage.Action.ACQUIRE);
         }
@@ -348,8 +353,18 @@ public final class ZSSClientGameplay {
                     && (QuestService.isNamedSongTeacher(villager, main)
                     || QuestService.isNamedSongTeacher(villager, offhand))) return;
         }
-        if (minecraft.hitResult instanceof BlockHitResult hit
-                && minecraft.level.getBlockState(hit.getBlockPos()).getBlock() instanceof zeldaswordskills_remastered.block.WarpStoneBlock) return;
+        if (minecraft.hitResult instanceof BlockHitResult hit) {
+            var block = minecraft.level.getBlockState(hit.getBlockPos()).getBlock();
+            if (block instanceof zeldaswordskills_remastered.block.WarpStoneBlock
+                    || block instanceof zeldaswordskills_remastered.block.InscriptionBlock) return;
+            if (!(main.getItem() instanceof InstrumentItem)
+                    && (block instanceof zeldaswordskills_remastered.block.LockedChestBlock
+                    || block instanceof zeldaswordskills_remastered.block.LockedDoorBlock
+                    || block instanceof zeldaswordskills_remastered.block.GossipStoneBlock
+                    || block instanceof zeldaswordskills_remastered.block.MechanismBlocks.AncientTablet
+                    || block instanceof zeldaswordskills_remastered.block.PedestalBlock
+                    || block instanceof net.minecraft.world.level.block.ChestBlock)) return;
+        }
         boolean scarecrow = minecraft.hitResult instanceof BlockHitResult hit
                 && ScarecrowStructure.isScarecrowNear(minecraft.level, hit.getBlockPos());
         event.setCanceled(true);
@@ -493,7 +508,7 @@ public final class ZSSClientGameplay {
             }
             else if (airborneTicks > 0 && !doubleJumpUsed && tick >= doubleJumpCooldownUntil
                     && learned(ZSSContentIds.DOUBLE_JUMP)
-                    && !player.isFallFlying()) {
+                    && !player.isFallFlying() && !HoverBoots.hovering(player)) {
                 // A jump pressed while already airborne is the extra Double Jump; the crouch-jump
                 // above still reports zero airborne ticks, so the two never compete for one press.
                 // It is refused while gliding for the same reason the server refuses it there:
@@ -673,7 +688,7 @@ public final class ZSSClientGameplay {
         // sequence) is Spin Attack. The sneak gate keeps the two patterns mutually exclusive.
         boolean risingCutPattern = player.isShiftKeyDown() && risingCutUntil >= tick
                 && ZSSClientCombatState.hasTarget();
-        if (risingCutPattern && learned(ZSSContentIds.RISING_CUT)) {
+        if (risingCutPattern && learned(ZSSContentIds.RISING_CUT) && inRisingCutReach(minecraft, player)) {
             send(ZSSContentIds.RISING_CUT, SkillIntentMessage.Action.ATTACK, Optional.empty());
             risingCutUntil = 0;
             // Mirror the server cooldown so the window cannot be re-armed while it runs.
@@ -692,6 +707,7 @@ public final class ZSSClientGameplay {
             return true;
         }
         if (!ZSSClientCombatState.hasTarget()) {
+            if (trySwordBeam(player, tick)) return true;
             beginSpinCharge(minecraft, tick);
             return false;
         }
@@ -704,6 +720,8 @@ public final class ZSSClientGameplay {
             dashCooldownUntil = tick + 100 - 10 * dashLevel;
             return true;
         }
+        // Crouch + attack fires Sword Beam whenever ready, both grounded and airborne.
+        if (trySwordBeam(player, tick)) return true;
         // Descending after either second jump uses the actual left-click target. The server
         // confirms the jump and hit; Spin Attack may not delay this click.
         if (ZSSClientCombatState.groundSlamReady() && learned(ZSSContentIds.LEAPING_BLOW) && !player.onGround()
@@ -717,19 +735,36 @@ public final class ZSSClientGameplay {
                 && zeldaswordskills_remastered.combat.FatalStrike.isJumpCritical(player)) {
             return sendPlainLockedAttack(player);
         }
-        // Crouch + attack must reach Sword Beam before the generic attack-hold charge.
-        if (player.isShiftKeyDown() && player.onGround() && learned(ZSSContentIds.SWORD_BEAM)
-                && TargetingService.isHoldingSword(player)
-                && (player.isCreative() || player.getHealth() >= player.getMaxHealth())) {
-            send(ZSSContentIds.SWORD_BEAM, SkillIntentMessage.Action.ATTACK, Optional.empty());
-            return true;
-        }
         if (spinChargeStarted >= 0) return true;
         // The press attacks immediately; holding it may also charge a later Spin Attack.
         // Send ATTACK before BEGIN because the basic attack clears the server's prior charge.
         sendPlainLockedAttack(player);
         beginSpinCharge(minecraft, tick);
         return true;
+    }
+
+    private static boolean inRisingCutReach(Minecraft minecraft, net.minecraft.world.entity.player.Player player) {
+        Entity target = minecraft.level.getEntity(ZSSClientCombatState.targetId());
+        if (target == null || !target.isAlive()) return false;
+        double reach = Math.min(4.0D, 2.0D + skillLevel(ZSSContentIds.RISING_CUT));
+        return player.distanceToSqr(target) <= reach * reach;
+    }
+
+    private static boolean trySwordBeam(net.minecraft.world.entity.player.Player player, int tick) {
+        boolean fierce = EquipmentItem.isWearingMask(player, EquipmentItem.Gear.FIERCE_DEITY_MASK);
+        if (player.isShiftKeyDown() && learned(ZSSContentIds.SWORD_BEAM)
+                && TargetingService.isHoldingSword(player)
+                && (fierce || tick >= swordBeamCooldownUntil)
+                && (fierce || player.getAttackStrengthScale(0.5F) >= 0.9F)
+                && (player.isCreative() || player.getHealth() >= player.getMaxHealth())) {
+            send(ZSSContentIds.SWORD_BEAM, SkillIntentMessage.Action.ATTACK, Optional.empty());
+            if (!fierce) {
+                swordBeamCooldownUntil = tick + PlayerCombatState.SWORD_BEAM_COOLDOWN_TICKS;
+                player.resetAttackStrengthTicker();
+            }
+            return true;
+        }
+        return false;
     }
 
     private static void beginSpinCharge(Minecraft minecraft, int tick) {

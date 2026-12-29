@@ -21,15 +21,30 @@ public final class ZSSConfig {
     }
 
     public static final class Client {
-        public final ForgeConfigSpec.BooleanValue hideMagicBar;
+        public final ForgeConfigSpec.EnumValue<MagicBarDisplayMode> magicBarDisplayMode;
+        public final ForgeConfigSpec.EnumValue<MagicBarTextMode> magicBarTextMode;
+        public final ForgeConfigSpec.EnumValue<MagicBarPosition> magicBarPosition;
+        public final ForgeConfigSpec.DoubleValue magicBarCustomX;
+        public final ForgeConfigSpec.DoubleValue magicBarCustomY;
+        public final ForgeConfigSpec.DoubleValue magicBarScale;
         public final ForgeConfigSpec.BooleanValue naviMovingLight;
         public final ForgeConfigSpec.BooleanValue naviSilent;
         public final ForgeConfigSpec.BooleanValue replacePickupSounds;
 
         private Client(ForgeConfigSpec.Builder builder) {
             builder.push("hud");
-            hideMagicBar = builder.comment("Hide the magic bar except while holding the sneak key (Shift by default).")
-                    .define("hideMagicBar", false);
+            magicBarDisplayMode = builder.comment("Magic bar HUD visibility: ALWAYS, SNEAK_ONLY (visible only while sneaking), or HIDDEN.")
+                    .defineEnum("magicBarDisplayMode", MagicBarDisplayMode.ALWAYS);
+            magicBarTextMode = builder.comment("Magic value text placement: BELOW or ABOVE the bar.")
+                    .defineEnum("magicBarTextMode", MagicBarTextMode.BELOW);
+            magicBarPosition = builder.comment("Magic bar HUD placement preset, or CUSTOM to use the custom screen position.")
+                    .defineEnum("magicBarPosition", MagicBarPosition.TOP_LEFT);
+            magicBarCustomX = builder.comment("Horizontal custom magic bar position ratio (0.0 = left edge, 1.0 = right edge). Used when magicBarPosition is CUSTOM.")
+                    .defineInRange("magicBarCustomX", 0.02D, 0.0D, 1.0D);
+            magicBarCustomY = builder.comment("Vertical custom magic bar position ratio (0.0 = top edge, 1.0 = bottom edge). Used when magicBarPosition is CUSTOM.")
+                    .defineInRange("magicBarCustomY", 0.02D, 0.0D, 1.0D);
+            magicBarScale = builder.comment("Display scale multiplier for the magic bar HUD (0.5 to 2.5).")
+                    .defineInRange("magicBarScale", 1.0D, 0.5D, 2.5D);
             builder.pop();
             builder.push("player");
             naviMovingLight = builder.comment("Show Navi's moving light locally, without changing server lighting.")
@@ -53,10 +68,10 @@ public final class ZSSConfig {
         public final ForgeConfigSpec.IntValue maximumHeartContainers;
         public final ForgeConfigSpec.BooleanValue flashAssaultCanRemovePlayerArmor;
         public final ForgeConfigSpec.BooleanValue generateStructures;
+        public final ForgeConfigSpec.BooleanValue generateOverworldPuzzleChambers;
+        public final ForgeConfigSpec.BooleanValue generateNetherPuzzleChambers;
         public final ForgeConfigSpec.BooleanValue masterMode;
         public final ForgeConfigSpec.BooleanValue generateZssLoot;
-        public final ForgeConfigSpec.IntValue weatherSongCooldownTicks;
-        public final ForgeConfigSpec.IntValue timeSongCooldownTicks;
 
         private Server(ForgeConfigSpec.Builder builder) {
             builder.push("player");
@@ -77,8 +92,12 @@ public final class ZSSConfig {
             builder.pop();
 
             builder.push("worldgen");
-            generateStructures = builder.comment("Generate Zelda temples, fairy pools, fairy roots and the unique royal castle in newly generated chunks.")
+            generateStructures = builder.comment("Generate Zelda temples, fairy pools, fairy roots, puzzle chambers and the unique royal castle in newly generated chunks.")
                     .define("generateStructures", true);
+            generateOverworldPuzzleChambers = builder.comment("Generate Overworld Zelda puzzle chambers (Bomb Chamber, Time Corridor, Strength Trial) when generateStructures is enabled.")
+                    .define("generateOverworldPuzzleChambers", true);
+            generateNetherPuzzleChambers = builder.comment("Generate Nether Zelda puzzle chambers (Grapple Sanctum, Magma Vault) when generateStructures is enabled.")
+                    .define("generateNetherPuzzleChambers", true);
             builder.pop();
 
             builder.push("gameplay");
@@ -88,13 +107,6 @@ public final class ZSSConfig {
                     .define("masterMode", false);
             generateZssLoot = builder.comment("Generate ZeldaSwordSkills_Remastered loot in injected vanilla loot tables.")
                     .define("generateZssLoot", true);
-            builder.pop();
-
-            builder.push("songs");
-            weatherSongCooldownTicks = builder.comment("Cooldown between non-creative Song of Storms world changes.")
-                    .defineInRange("weatherCooldownTicks", 24000, 0, 2400000);
-            timeSongCooldownTicks = builder.comment("Cooldown between non-creative Sun's Song world changes.")
-                    .defineInRange("timeCooldownTicks", 24000, 0, 2400000);
             builder.pop();
 
             builder.push("network");

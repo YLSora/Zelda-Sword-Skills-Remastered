@@ -3,18 +3,17 @@ package zeldaswordskills_remastered.event;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
-import zeldaswordskills_remastered.quest.QuestService;
-import zeldaswordskills_remastered.progression.AcquisitionService;
 import zeldaswordskills_remastered.entity.NaviCreature;
 import zeldaswordskills_remastered.entity.NaviDialogueService;
 import zeldaswordskills_remastered.item.SpecialItems;
-import net.minecraft.world.item.Items;
+import zeldaswordskills_remastered.progression.AcquisitionService;
+import zeldaswordskills_remastered.quest.QuestService;
 
 @Mod.EventBusSubscriber(modid = ZeldaSwordSkills_Remastered.MOD_ID)
 public final class ZSSQuestEvents {
@@ -49,7 +48,8 @@ public final class ZSSQuestEvents {
             return;
         }
         if (event.getEntity().level().isClientSide && event.getTarget() instanceof Villager villager
-                && QuestService.isCursedMan(villager) && !event.getEntity().getItemInHand(event.getHand()).is(Items.NAME_TAG)) {
+                && (QuestService.isCursedMan(villager) || QuestService.isMaskShopVillager(villager))
+                && !event.getEntity().getItemInHand(event.getHand()).is(Items.NAME_TAG)) {
             event.setCancellationResult(InteractionResult.SUCCESS);
             event.setCanceled(true);
             return;
@@ -78,11 +78,5 @@ public final class ZSSQuestEvents {
                 || AcquisitionService.repairGiantSword(player, event.getTarget()))) {
             event.setCanceled(true);
         }
-    }
-
-    @SubscribeEvent
-    public static void combat(LivingAttackEvent event) {
-        if (event.getSource().getEntity() instanceof ServerPlayer attacker) NaviDialogueService.markCombat(attacker);
-        if (event.getEntity() instanceof ServerPlayer victim) NaviDialogueService.markCombat(victim);
     }
 }

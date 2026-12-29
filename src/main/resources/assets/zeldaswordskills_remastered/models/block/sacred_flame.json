@@ -1,0 +1,10 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "display": {
+    "gui": {
+      "rotation": [30, 225, 0],
+      "scale": [0.55, 0.55, 0.55]
+    }
+  }
+}

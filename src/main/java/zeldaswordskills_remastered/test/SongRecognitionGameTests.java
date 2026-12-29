@@ -1,6 +1,7 @@
 package zeldaswordskills_remastered.test;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.BlockPos;
@@ -45,6 +46,9 @@ import java.util.function.Consumer;
 @GameTestHolder(ZeldaSwordSkills_Remastered.MOD_ID)
 @net.minecraftforge.gametest.PrefixGameTestTemplate(false)
 public final class SongRecognitionGameTests {
+    private static final List<SongNote> CUSTOM_MELODY = List.of(SongNote.D1, SongNote.D2, SongNote.D1, SongNote.D2,
+            SongNote.F1, SongNote.A2, SongNote.B2, SongNote.F1);
+
     private SongRecognitionGameTests() {}
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", timeoutTicks = 180)
@@ -76,11 +80,12 @@ public final class SongRecognitionGameTests {
             helper.assertTrue(!data.songState().freePlay() && data.songState().hudNotes().isEmpty(),
                     "Disabling free play retained old notes");
             song.notes().forEach(note -> SongService.note(player, data, note, -1));
-            helper.assertTrue(song.id().equals(data.songState().matchedSong()),
-                    "Recognition did not resume after disabling free play");
+            helper.assertTrue(song.id().equals(data.songState().lastCompletedSong())
+                            && !data.songState().open() && player.getHealth() == player.getMaxHealth(),
+                    "Recognition did not resume and trigger immediately after disabling free play");
             SongService.setFreePlay(player, data, true);
-            helper.assertTrue(!data.songState().freePlay() && song.id().equals(data.songState().matchedSong()),
-                    "Mode switch interrupted an already recognized song");
+            helper.assertTrue(!data.songState().open() && !data.songState().freePlay(),
+                    "Mode switch reopened a session completed immediately by a recognized song");
             SongService.cancel(player, data);
             SongService.setFreePlay(player, data, true);
             helper.assertTrue(!data.songState().open() && !data.songState().freePlay(),
@@ -99,14 +104,12 @@ public final class SongRecognitionGameTests {
         ZSSPlayerData data = new ZSSPlayerData();
         data.songState().open(ZSSRegistries.FAIRY_OCARINA.getId(), true);
         SongService.setFreePlay(player, data, true);
-        List<SongNote> custom = List.of(SongNote.D1, SongNote.D2, SongNote.D1, SongNote.D2,
-                SongNote.F1, SongNote.A2, SongNote.B2, SongNote.F1);
-        custom.forEach(note -> SongService.note(player, data, note, 0));
+        CUSTOM_MELODY.forEach(note -> SongService.note(player, data, note, 0));
         helper.assertTrue(data.scarecrowNotes().isEmpty() && data.songState().open(),
                 "Free play recorded a scarecrow melody");
         SongService.setFreePlay(player, data, false);
-        custom.forEach(note -> SongService.note(player, data, note, 0));
-        helper.assertTrue(data.scarecrowNotes().equals(custom.stream().map(Enum::name).toList()),
+        CUSTOM_MELODY.forEach(note -> SongService.note(player, data, note, 0));
+        helper.assertTrue(data.scarecrowNotes().equals(CUSTOM_MELODY.stream().map(Enum::name).toList()),
                 "Scarecrow recording did not resume after free play");
         helper.succeed();
     }
@@ -115,9 +118,7 @@ public final class SongRecognitionGameTests {
     public static void semitoneOffsetsChangeSoundWithoutChangingMelodies(GameTestHelper helper) {
         Map<ResourceLocation, List<SongNote>> melodies = new LinkedHashMap<>();
         SongCatalog.all().forEach((id, song) -> melodies.put(id, song.notes()));
-        List<SongNote> custom = List.of(SongNote.D1, SongNote.D2, SongNote.D1, SongNote.D2,
-                SongNote.F1, SongNote.A2, SongNote.B2, SongNote.F1);
-        melodies.put(ZSSContentIds.SCARECROW, custom);
+        melodies.put(ZSSContentIds.SCARECROW, CUSTOM_MELODY);
         List<Float> pitches = new ArrayList<>();
         Consumer<PlayLevelSoundEvent.AtPosition> capture = event -> {
             if (event.getLevel() == helper.getLevel() && event.getSound() != null
@@ -133,7 +134,7 @@ public final class SongRecognitionGameTests {
                 player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(instrument));
                 ZSSPlayerData data = new ZSSPlayerData();
                 ZSSContentIds.SONGS.forEach(data::learnSong);
-                data.setScarecrowMelody(custom, 0L);
+                data.setScarecrowMelody(CUSTOM_MELODY, 0L);
                 for (var melody : melodies.entrySet()) {
                     SongService.begin(player, data, false);
                     int index = 0;
@@ -151,10 +152,14 @@ public final class SongRecognitionGameTests {
                         float ratio = offset == 1 ? 1.0594631F : offset == -1 ? 0.9438743F : 1.0F;
                         helper.assertTrue(pitches.size() == 1 && Math.abs(pitches.get(0) - note.pitch() * ratio) < 0.000001F,
                                 "Wrong emitted pitch after offset/release: " + melody.getKey() + "/" + note + "/" + offset);
+                        if (index < melody.getValue().size()) {
+                            helper.assertTrue(melody.getValue().subList(0, index).equals(data.songState().notes()),
+                                    "Pitch adjustment changed stored prefix notes: " + melody.getKey());
+                        }
                     }
-                    helper.assertTrue(melody.getKey().equals(data.songState().matchedSong())
-                                    && melody.getValue().equals(data.songState().notes()),
-                            "Pitch adjustment changed recognition or stored notes: " + melody.getKey());
+                    helper.assertTrue(melody.getKey().equals(data.songState().lastCompletedSong())
+                                    && !data.songState().open(),
+                            "Pitch adjustment changed immediate recognition: " + melody.getKey());
                     SongService.cancel(player, data);
                 }
             }
@@ -219,19 +224,12 @@ public final class SongRecognitionGameTests {
         var song = SongCatalog.get(ZSSContentIds.HEALING).orElseThrow();
         SongService.begin(player, data, false);
         song.notes().forEach(note -> SongService.note(player, data, note, 0));
-        helper.runAtTickTime(SongService.RECOGNITION_TICKS + 1L, () -> {
-            SongService.tick(player, data);
-            helper.assertTrue(song.id().equals(data.songState().matchedSong())
-                            && player.getHealth() < player.getMaxHealth(),
-                    "Matched melody timed out or executed before playback completed");
-        });
-        helper.runAtTickTime(song.minimumDuration() + 1L, () -> {
-            SongService.tick(player, data);
-            helper.assertTrue(player.getHealth() == player.getMaxHealth()
-                            && data.healingCooldownUntil() > player.level().getGameTime() && !data.songState().open(),
-                    "Batched melody did not complete its healing effect and cooldown");
-            helper.succeed();
-        });
+        helper.assertTrue(player.getHealth() == player.getMaxHealth()
+                        && data.healingCooldownUntil() > player.level().getGameTime()
+                        && !data.songState().open()
+                        && song.id().equals(data.songState().lastCompletedSong()),
+                "Batched melody did not immediately complete its healing effect and cooldown");
+        helper.succeed();
     }
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", timeoutTicks = 100)
@@ -250,10 +248,12 @@ public final class SongRecognitionGameTests {
                     "Recognition timeout did not clear the candidate for retry");
             data.learnSong(ZSSContentIds.HEALING);
             notes.forEach(note -> SongService.note(player, data, note, 0));
-            helper.assertTrue(ZSSContentIds.HEALING.equals(data.songState().matchedSong()),
-                    "Learned melody failed on retry after timeout");
+            helper.assertTrue(ZSSContentIds.HEALING.equals(data.songState().lastCompletedSong())
+                            && !data.songState().open(),
+                    "Learned melody failed to execute immediately on retry after timeout");
             SongService.note(player, data, SongNote.D1, 0);
-            helper.assertTrue(data.songState().notes().equals(notes), "Input continued during song playback");
+            helper.assertTrue(!data.songState().open() && data.songState().notes().isEmpty(),
+                    "Completed session accepted more input");
             SongService.cancel(player, data);
             notes.forEach(note -> SongService.note(player, data, note, 0));
             helper.assertTrue(!data.songState().open() && data.songState().notes().isEmpty(),
@@ -303,23 +303,55 @@ public final class SongRecognitionGameTests {
                     case '^' -> SongNote.D2;
                     default -> throw new AssertionError("Invalid score symbol");
                 }).forEach(note -> SongService.note(player, data, note, 0));
-                helper.assertTrue(warpSong.songId().equals(data.songState().matchedSong()),
-                        "Temple score was not recognized: " + warpSong + "/" + instrument);
-                helper.runAtTickTime(130L, () -> {
-                    try {
-                        SongService.tick(player, data);
-                        Vec3 expected = instrument == ZSSRegistries.FAIRY_OCARINA.get()
-                                ? start : Vec3.atBottomCenterOf(destination.above());
-                        helper.assertTrue(!data.songState().open() && player.position().distanceToSqr(expected) < 0.001D,
-                                "Wrong warp result: " + warpSong + "/" + instrument);
-                    } finally {
-                        player.getAdvancements().stopListening();
-                        player.discard();
-                    }
-                });
+                try {
+                    Vec3 expected = instrument == ZSSRegistries.FAIRY_OCARINA.get()
+                            ? start : Vec3.atBottomCenterOf(destination.above());
+                    helper.assertTrue(warpSong.songId().equals(data.songState().lastCompletedSong())
+                                    && !data.songState().open() && player.position().distanceToSqr(expected) < 0.001D,
+                            "Wrong immediate warp result: " + warpSong + "/" + instrument);
+                } finally {
+                    player.getAdvancements().stopListening();
+                    player.discard();
+                }
             }
         }
-        helper.runAtTickTime(131L, helper::succeed);
+        helper.succeed();
+    }
+
+    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
+    public static void learnAllSongsKeepsScarecrowRecordingAndForgetWorking(GameTestHelper helper) throws CommandSyntaxException {
+        ServerPlayer player = testPlayer(helper);
+        try {
+            var data = ZSSCapabilities.get(player).orElseThrow(IllegalStateException::new);
+            var dispatcher = helper.getLevel().getServer().getCommands().getDispatcher();
+            var source = player.createCommandSourceStack().withPermission(2).withSuppressedOutput();
+            String command = "zss song learn all";
+            try {
+                dispatcher.execute(command, source.withPermission(0));
+                throw new AssertionError("Learning all songs bypassed operator permissions");
+            } catch (CommandSyntaxException expected) {
+                helper.assertTrue(data.songs().isEmpty(), "Unauthorized command changed learned songs");
+            }
+            helper.assertTrue(dispatcher.execute(command, source) == 1 && data.songs().equals(ZSSContentIds.SONGS)
+                            && data.scarecrowNotes().isEmpty(), "Learn all skipped a song or assigned a custom melody");
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.FAIRY_OCARINA.get()));
+            SongService.begin(player, data, false);
+            SongService.note(player, data, CUSTOM_MELODY.get(0), 0);
+            helper.assertTrue(data.songState().lastCompletedSong() == null, "An empty custom melody matched a note");
+            data.songState().open(ZSSRegistries.FAIRY_OCARINA.getId(), true);
+            CUSTOM_MELODY.forEach(note -> SongService.note(player, data, note, 0));
+            helper.assertTrue(dispatcher.execute(command, source) == 1
+                            && data.scarecrowNotes().equals(CUSTOM_MELODY.stream().map(Enum::name).toList()),
+                    "Learn all prevented recording or replaced a recorded melody");
+            helper.assertTrue(dispatcher.execute("zss song forget " + ZSSContentIds.SCARECROW, source) == 1
+                            && data.scarecrowNotes().isEmpty() && !data.songs().contains(ZSSContentIds.SCARECROW)
+                            && data.songs().size() == ZSSContentIds.SONGS.size() - 1,
+                    "Forgetting a custom song retained its melody or affected other songs");
+        } finally {
+            player.getAdvancements().stopListening();
+            player.discard();
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
@@ -368,9 +400,7 @@ public final class SongRecognitionGameTests {
     private static void verifyMelodies(GameTestHelper helper, boolean batched) {
         Map<ResourceLocation, List<SongNote>> melodies = new LinkedHashMap<>();
         SongCatalog.all().forEach((id, song) -> melodies.put(id, song.notes()));
-        List<SongNote> custom = List.of(SongNote.D1, SongNote.D2, SongNote.D1, SongNote.D2,
-                SongNote.F1, SongNote.A2, SongNote.B2, SongNote.F1);
-        melodies.put(ZSSContentIds.SCARECROW, custom);
+        melodies.put(ZSSContentIds.SCARECROW, CUSTOM_MELODY);
         List<String> failures = new ArrayList<>();
         for (var instrument : List.of(ZSSRegistries.FAIRY_OCARINA.get(), ZSSRegistries.OCARINA_OF_TIME.get(),
                 ZSSRegistries.GODDESS_HARP.get())) {
@@ -379,7 +409,7 @@ public final class SongRecognitionGameTests {
                     FakePlayer player = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "[ZSS_Melody]"));
                     player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(instrument));
                     ZSSPlayerData data = new ZSSPlayerData();
-                    data.setScarecrowMelody(custom, 0L);
+                    data.setScarecrowMelody(CUSTOM_MELODY, 0L);
                     if (learnAll) ZSSContentIds.SONGS.forEach(data::learnSong);
                     else data.learnSong(song);
                     SongService.begin(player, data, false);
@@ -393,8 +423,8 @@ public final class SongRecognitionGameTests {
                     }
                     helper.runAtTickTime(10L, () -> {
                         SongService.tick(player, data);
-                        if (!song.equals(data.songState().matchedSong())
-                                || !notes.equals(data.songState().notes())
+                        if (!song.equals(data.songState().lastCompletedSong())
+                                || data.songState().open()
                                 || data.songState().recognitionDeadline() != 0L) {
                             failures.add(song.getPath() + "/" + instrument + "/all=" + learnAll);
                         }

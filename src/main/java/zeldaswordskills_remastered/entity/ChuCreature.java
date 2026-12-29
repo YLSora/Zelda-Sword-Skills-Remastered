@@ -172,7 +172,7 @@ public final class ChuCreature extends LegacyCreature {
         }
     }
 
-    private boolean charged() {
+    public boolean isCharged() {
         return shockTicks > 0 || kind() == Kind.CHU_YELLOW && tickCount % 160 < 20
                 || kind() == Kind.CHU_BLUE && tickCount % 120 < 30;
     }
@@ -190,11 +190,12 @@ public final class ChuCreature extends LegacyCreature {
             shockTicks = 0;
             return super.hurt(source, amount);
         }
-        if (charged() && element == ElementalDamage.Element.NONE) {
+        if (isCharged() && element == ElementalDamage.Element.NONE) {
             if (source.getEntity() instanceof LivingEntity attacker && !usesWoodenWeapon(attacker)) {
                 attacker.hurt(damageSources().mobAttack(this),
                         Math.max(1.0F, (float) getAttributeValue(Attributes.ATTACK_DAMAGE)));
-                attacker.addEffect(new MobEffectInstance(ZSSRegistries.STUN.get(), 30, 0));
+                attacker.addEffect(new MobEffectInstance(ZSSRegistries.STUN.get(),
+                        zeldaswordskills_remastered.event.ZSSItemEvents.adjustShockStunDuration(attacker, 30), 0));
             }
             return false;
         }
@@ -212,7 +213,8 @@ public final class ChuCreature extends LegacyCreature {
             case CHU_RED -> living.setSecondsOnFire(3);
             case CHU_GREEN -> living.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 0));
             case CHU_BLUE -> living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 1));
-            case CHU_YELLOW -> living.addEffect(new MobEffectInstance(ZSSRegistries.STUN.get(), 35, 0));
+            case CHU_YELLOW -> living.addEffect(new MobEffectInstance(ZSSRegistries.STUN.get(),
+                    zeldaswordskills_remastered.event.ZSSItemEvents.adjustShockStunDuration(living, 35), 0));
             default -> { }
         }
         return true;

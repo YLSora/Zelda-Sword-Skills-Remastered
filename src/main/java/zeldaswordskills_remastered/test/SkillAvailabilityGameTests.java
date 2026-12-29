@@ -98,9 +98,12 @@ public final class SkillAvailabilityGameTests {
                         && data.activeSkillLevel(ZSSContentIds.DODGE) == data.skillMaximum(ZSSContentIds.DODGE),
                 "Single learn did not maximize and enable the skill");
         var learn = dispatcher.getCompletionSuggestions(dispatcher.parse("zss skills learn ", source)).join();
-        helper.assertTrue(learn.getList().stream().noneMatch(s -> s.getText().equals(ZSSContentIds.DODGE.toString()))
+        helper.assertTrue(learn.getList().stream().anyMatch(s -> s.getText().equals(ZSSContentIds.DODGE.toString()))
                         && learn.getList().stream().anyMatch(s -> s.getText().equals(ZSSContentIds.SWORD_BASIC.toString())),
-                "Learn suggestions included a maxed skill or hid an unlearned skill");
+                "Learn suggestions hid a skill that can be adjusted");
+        helper.assertTrue(dispatcher.execute("zss skills learn " + ZSSContentIds.DODGE + " 2", source) == 1
+                        && data.activeSkillLevel(ZSSContentIds.DODGE) == 2,
+                "Learn did not lower a previously maxed skill");
         var forget = dispatcher.getCompletionSuggestions(dispatcher.parse("zss skills forget ", source)).join();
         helper.assertTrue(forget.getList().stream().map(s -> s.getText()).collect(java.util.stream.Collectors.toSet())
                         .equals(java.util.Set.of("all", ZSSContentIds.DODGE.toString())),
@@ -120,10 +123,9 @@ public final class SkillAvailabilityGameTests {
             helper.assertTrue(dispatcher.execute("zss skills " + action + " zeldaswordskills_remastered:unknown", source) == 0
                             && data.skills().equals(before), "Unknown skill command changed data");
         }
-        dispatcher.execute("zss skills learn all", source);
-        var maxed = dispatcher.getCompletionSuggestions(dispatcher.parse("zss skills learn ", source)).join();
-        helper.assertTrue(maxed.getList().size() == 1 && maxed.getList().get(0).getText().equals("all"),
-                "Maxed skills remained in learn suggestions");
+        var actions = dispatcher.getCompletionSuggestions(dispatcher.parse("zss skills ", source)).join();
+        helper.assertTrue(actions.getList().stream().map(s -> s.getText()).toList().equals(java.util.List.of("forget", "learn")),
+                "Unexpected skills subcommand");
         dispatcher.execute("zss skills forget all", source);
         var cleared = dispatcher.getCompletionSuggestions(dispatcher.parse("zss skills forget ", source)).join();
         helper.assertTrue(cleared.getList().size() == 1 && cleared.getList().get(0).getText().equals("all"),
@@ -140,7 +142,11 @@ public final class SkillAvailabilityGameTests {
         for (var skill : ZSSContentIds.SKILLS) {
             int maximum = skill.equals(ZSSContentIds.BONUS_HEART) ? ZSSConfig.SERVER.maximumHeartContainers.get()
                     : skill.equals(ZSSContentIds.SWORD_BASIC) ? 10 : 5;
-            String command = "zss skills set " + skill + " ";
+            String command = "zss skills learn " + skill + " ";
+            var levels = dispatcher.getCompletionSuggestions(dispatcher.parse(command, source)).join();
+            helper.assertTrue(levels.getList().size() == maximum + 1 && levels.getList().stream()
+                            .mapToInt(s -> Integer.parseInt(s.getText())).allMatch(level -> level >= 0 && level <= maximum),
+                    "Suggested levels do not match the skill limits: " + skill);
             helper.assertTrue(dispatcher.execute(command + maximum, source) == 1 && data.skillLevel(skill) == maximum,
                     "Command rejected the maximum valid skill level: " + skill);
             helper.assertTrue(dispatcher.execute(command + "0", source) == 1 && data.skillLevel(skill) == 0,
@@ -159,10 +165,10 @@ public final class SkillAvailabilityGameTests {
             }
         }
         var before = data.skills();
-        helper.assertTrue(dispatcher.execute("zss skills set zeldaswordskills_remastered:unknown 1", source) == 0
+        helper.assertTrue(dispatcher.execute("zss skills learn zeldaswordskills_remastered:unknown 1", source) == 0
                         && data.skills().equals(before), "Unknown skill changed player data");
         try {
-            dispatcher.execute("zss skills set " + ZSSContentIds.SWORD_BASIC + " 1", source.withPermission(0));
+            dispatcher.execute("zss skills learn " + ZSSContentIds.SWORD_BASIC + " 1", source.withPermission(0));
             throw new AssertionError("Skill command bypassed operator permissions");
         } catch (CommandSyntaxException expected) {
             helper.assertTrue(data.skills().equals(before), "Rejected unauthorized command changed skills");
@@ -171,7 +177,7 @@ public final class SkillAvailabilityGameTests {
         try {
             for (int maximum : new int[]{3, 0}) {
                 ZSSConfig.SERVER.maximumHeartContainers.set(maximum);
-                String command = "zss skills set " + ZSSContentIds.BONUS_HEART + " ";
+                String command = "zss skills learn " + ZSSContentIds.BONUS_HEART + " ";
                 helper.assertTrue(dispatcher.execute(command + maximum, source) == 1
                                 && data.skillLevel(ZSSContentIds.BONUS_HEART) == maximum,
                         "Skill command did not use the current heart-container limit");

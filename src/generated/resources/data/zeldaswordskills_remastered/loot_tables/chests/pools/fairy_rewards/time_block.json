@@ -17,7 +17,7 @@
               "function": "minecraft:set_count"
             }
           ],
-          "name": "zeldaswordskills_remastered:zeldas_letter"
+          "name": "zeldaswordskills_remastered:magic_container"
         },
         {
           "type": "minecraft:loot_table",

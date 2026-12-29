@@ -97,7 +97,8 @@ public final class KeeseCreature extends LegacyCreature {
         switch (kind()) {
             case KEESE_FIRE -> living.setSecondsOnFire(5);
             case KEESE_ICE -> living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 2));
-            case KEESE_THUNDER -> living.addEffect(new MobEffectInstance(ZSSRegistries.STUN.get(), 40, 0));
+            case KEESE_THUNDER -> living.addEffect(new MobEffectInstance(ZSSRegistries.STUN.get(),
+                    zeldaswordskills_remastered.event.ZSSItemEvents.adjustShockStunDuration(living, 40), 0));
             case KEESE_CURSED -> living.addEffect(new MobEffectInstance(switch (random.nextInt(3)) {
                 case 0 -> MobEffects.WEAKNESS; case 1 -> MobEffects.BLINDNESS; default -> MobEffects.MOVEMENT_SLOWDOWN;
             }, 120, 0));

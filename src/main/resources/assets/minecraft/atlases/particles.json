@@ -1,0 +1,13 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:unstitch",
+      "resource": "zeldaswordskills_remastered:particles",
+      "divisor_x": 16,
+      "divisor_y": 16,
+      "regions": [
+        { "sprite": "zeldaswordskills_remastered:deku_gust", "x": 0, "y": 0, "width": 1, "height": 1 }
+      ]
+    }
+  ]
+}

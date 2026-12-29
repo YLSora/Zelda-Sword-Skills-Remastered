@@ -72,6 +72,9 @@ public final class RoyalCastlePiece extends StructurePiece {
                 .setKeepLiquids(false).setKnownShape(true);
         template.placeInWorld(level, site.origin().offset(tileX * 16, 0, tileZ * 16), BlockPos.ZERO,
                 settings, random, Block.UPDATE_CLIENTS);
+        if (clip.intersects(RoyalCrestCrypt.bounds(site))) {
+            RoyalCrestCrypt.carve(level, clip, site);
+        }
     }
 
     public static double blendWeight(int x, int z) {

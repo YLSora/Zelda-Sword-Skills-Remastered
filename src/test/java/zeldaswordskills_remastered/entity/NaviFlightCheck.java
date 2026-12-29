@@ -1,15 +1,17 @@
 package zeldaswordskills_remastered.entity;
 
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.util.RandomSource;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /** Standalone numerical checks of the production flight functions; no game bootstrap required. */
@@ -25,7 +27,8 @@ public final class NaviFlightCheck {
         facingPlane();
         lockVoices();
         dialogueResources();
-        System.out.println("Fairy flight, Navi obstacle avoidance and dialogue resource checks passed.");
+        dialogueSchedulerAndChatSelection();
+        System.out.println("Fairy flight, Navi obstacle avoidance and dialogue checks passed.");
     }
 
     private static void obstacleAvoidance() {
@@ -255,21 +258,197 @@ public final class NaviFlightCheck {
     }
 
     private static void dialogueResources() {
-        for (String language : new String[]{"", "_en_us"}) {
-            String path = "/data/zeldaswordskills_remastered/navi_dialogue" + language + ".md";
-            var groups = new HashSet<Integer>();
-            try (var stream = Objects.requireNonNull(NaviDialogueService.class.getResourceAsStream(path), path);
-                    var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-                for (String line; (line = reader.readLine()) != null;) {
-                    if (!line.startsWith("## ")) continue;
-                    int end = line.indexOf('.');
-                    if (end > 3) groups.add(Integer.parseInt(line.substring(3, end)));
-                }
-            } catch (java.io.IOException exception) {
-                throw new AssertionError("Could not read " + path, exception);
+        var zh = NaviDialogueService.catalog(true);
+        var en = NaviDialogueService.catalog(false);
+        check(zh.achievementIds().equals(en.achievementIds()),
+                "Chinese and English Navi achievement catalogs must cover the exact same advancements");
+        long mcCount = zh.achievementIds().stream().filter(id -> "minecraft".equals(id.getNamespace())).count();
+        long zssCount = zh.achievementIds().stream().filter(id -> "zeldaswordskills_remastered".equals(id.getNamespace())).count();
+        check(mcCount == 110, "Expected all 110 vanilla MC 1.20.1 advancements, found " + mcCount);
+        check(zssCount == 74, "Expected all 74 ZSSRe advancements, found " + zssCount);
+
+        var craftId = ResourceLocation.fromNamespaceAndPath("minecraft", "story/root");
+        check("可以制作更多东西了呢！".equals(zh.achievementLine(craftId)),
+                "Crafting table achievement line must match specification");
+
+        Set<String> allZh = new HashSet<>();
+        Set<String> allEn = new HashSet<>();
+        for (ResourceLocation id : zh.achievementIds()) {
+            String zhLine = zh.achievementLine(id);
+            String enLine = en.achievementLine(id);
+            checkChineseLine("adv:" + id, zhLine);
+            check(enLine != null && !enLine.isBlank(), "Blank English achievement line for " + id);
+            check(allZh.add(zhLine), "Duplicate Chinese dialogue line: " + zhLine);
+            check(allEn.add(enLine), "Duplicate English dialogue line: " + enLine);
+        }
+
+        check(zh.totalChatLines() == 200 && en.totalChatLines() == 200,
+                "Expected 200 independent idle chat lines per language, found zh="
+                        + zh.totalChatLines() + ", en=" + en.totalChatLines());
+        for (var category : NaviDialogueService.ChatCategory.values()) {
+            List<String> zhChat = zh.chatLines(category);
+            List<String> enChat = en.chatLines(category);
+            check(!zhChat.isEmpty() && zhChat.size() == enChat.size(),
+                    "Mismatched idle chat pool size for " + category);
+            for (int i = 0; i < zhChat.size(); i++) {
+                String zhLine = zhChat.get(i);
+                String enLine = enChat.get(i);
+                checkChineseLine(category + "#" + i, zhLine);
+                check(!zhLine.contains("成就"), "Idle chat must not explicitly point at achievements: " + zhLine);
+                check(enLine != null && !enLine.isBlank() && !enLine.toLowerCase().contains("advancement"),
+                        "Invalid English idle chat line: " + enLine);
+                check(allZh.add(zhLine), "Duplicate Chinese dialogue line: " + zhLine);
+                check(allEn.add(enLine), "Duplicate English dialogue line: " + enLine);
             }
-            check(groups.containsAll(java.util.Set.of(1, 2, 3, 4, 5, 6)),
-                    "Navi dialogue resource is missing a required group: " + path);
+        }
+        check(zh.chatLines(NaviDialogueService.ChatCategory.DAILY).contains("外出时，身上一定要常备一个工作台！"),
+                "Daily idle chat pool must include the crafting-table travel tip");
+
+        // Cross-check every non-recipe ZSSRe generated advancement file when running from the repo root.
+        Path zssAdvDir = Path.of("src/generated/resources/data/zeldaswordskills_remastered/advancements");
+        if (Files.isDirectory(zssAdvDir)) {
+            Set<ResourceLocation> diskZss = new HashSet<>();
+            try (var stream = Files.walk(zssAdvDir)) {
+                stream.filter(Files::isRegularFile)
+                        .filter(p -> p.toString().endsWith(".json"))
+                        .filter(p -> !zssAdvDir.relativize(p).startsWith("recipes"))
+                        .forEach(p -> {
+                            String rel = zssAdvDir.relativize(p).toString().replace('\\', '/');
+                            diskZss.add(ResourceLocation.fromNamespaceAndPath("zeldaswordskills_remastered",
+                                    rel.substring(0, rel.length() - 5)));
+                        });
+            } catch (IOException exception) {
+                throw new AssertionError("Failed to scan ZSSRe advancements directory", exception);
+            }
+            for (ResourceLocation expected : diskZss) {
+                check(zh.containsAchievement(expected), "Missing Navi dialogue coverage for ZSSRe advancement: " + expected);
+            }
+        }
+    }
+
+    private static void checkChineseLine(String label, String text) {
+        check(text != null && !text.isBlank(), "Empty Chinese line: " + label);
+        check(text.length() <= 20, "Chinese line exceeds 20 chars (" + text.length() + ") at " + label + ": " + text);
+        String body = text.endsWith("……") ? text.substring(0, text.length() - 2) : text.substring(0, text.length() - 1);
+        check(body.indexOf('。') < 0 && body.indexOf('！') < 0 && body.indexOf('？') < 0
+                && body.indexOf('!') < 0 && body.indexOf('?') < 0 && body.indexOf('…') < 0,
+                "Chinese line must be a single sentence at " + label + ": " + text);
+    }
+
+    private static void dialogueSchedulerAndChatSelection() {
+        ResourceLocation a = ResourceLocation.fromNamespaceAndPath("minecraft", "story/root");
+        ResourceLocation b = ResourceLocation.fromNamespaceAndPath("minecraft", "story/mine_stone");
+        ResourceLocation c = ResourceLocation.fromNamespaceAndPath("minecraft", "story/upgrade_tools");
+        ResourceLocation d = ResourceLocation.fromNamespaceAndPath("minecraft", "story/smelt_iron");
+        ResourceLocation nether = ResourceLocation.fromNamespaceAndPath("minecraft", "story/enter_the_nether");
+        ResourceLocation dragon = ResourceLocation.fromNamespaceAndPath("minecraft", "end/kill_dragon");
+
+        // 1. 5-second delay (~100 ticks)
+        var scheduler = new NaviDialogueService.AchievementScheduler();
+        scheduler.schedule(a, 100L);
+        check(scheduler.pollReady(199L, true) == null, "Must wait full 5 seconds (100 ticks) before speaking");
+        check(a.equals(scheduler.pollReady(200L, true)), "Must emit advancement line at 5-second mark");
+        check(scheduler.pollReady(201L, true) == null, "Must not repeat after speaking");
+
+        // 2. Coalescing multiple advancements in a short window -> last earned wins
+        var burst = new NaviDialogueService.AchievementScheduler();
+        burst.schedule(a, 1000L);
+        burst.schedule(b, 1030L);
+        burst.schedule(c, 1060L);
+        check(burst.pollReady(1100L, true) == null, "Earlier advancement deadline must be pushed by later earn");
+        check(burst.pollReady(1159L, true) == null, "Must still wait 5 seconds after last earned advancement");
+        check(c.equals(burst.pollReady(1160L, true)), "Last earned advancement in a burst must win");
+
+        // 3. Same-tick burst -> last earned wins
+        var sameTick = new NaviDialogueService.AchievementScheduler();
+        sameTick.schedule(a, 500L);
+        sameTick.schedule(b, 500L);
+        sameTick.schedule(c, 500L);
+        check(c.equals(sameTick.pollReady(600L, true)), "Same-tick burst must emit the last advancement");
+
+        // 4. Rate limit: at most 1 message per 20 seconds (400 ticks)
+        var rate = new NaviDialogueService.AchievementScheduler();
+        rate.schedule(a, 0L);
+        check(a.equals(rate.pollReady(100L, true)), "First achievement speaks at tick 100");
+        rate.schedule(b, 150L);
+        rate.schedule(c, 300L);
+        for (long t = 101L; t < 500L; t++) {
+            check(rate.pollReady(t, true) == null, "Must stay quiet during 20-second cooldown (tick " + t + ")");
+        }
+        check(c.equals(rate.pollReady(500L, true)), "Should speak last earned advancement once 20-second window opens");
+
+        // Stress test: earn a new advancement every 20 ticks over 3000 ticks -> never closer than 400 ticks apart
+        var stress = new NaviDialogueService.AchievementScheduler();
+        List<Long> spokenTicks = new ArrayList<>();
+        ResourceLocation[] cycle = {a, b, c, d};
+        for (long t = 0; t <= 3000; t++) {
+            if (t % 20 == 0 && t <= 2500) stress.schedule(cycle[(int) ((t / 20) % cycle.length)], t);
+            ResourceLocation emitted = stress.pollReady(t, true);
+            if (emitted != null) spokenTicks.add(t);
+        }
+        check(spokenTicks.size() >= 2, "Stress test must emit multiple messages");
+        for (int i = 1; i < spokenTicks.size(); i++) {
+            long gap = spokenTicks.get(i) - spokenTicks.get(i - 1);
+            check(gap >= NaviDialogueService.MESSAGE_COOLDOWN_TICKS,
+                    "Two spoken messages were only " + gap + " ticks apart (< 400)");
+        }
+
+        // 5. Navi absent at fire time -> suppressed without consuming cooldown
+        var absent = new NaviDialogueService.AchievementScheduler();
+        absent.schedule(a, 100L);
+        check(absent.pollReady(200L, false) == null, "Must not speak when Navi is not nearby");
+        check(!absent.hasPending(), "Suppressed advancement must be cleared rather than lingering");
+        absent.schedule(b, 210L);
+        check(b.equals(absent.pollReady(310L, true)), "Suppressed message must not trigger a false 20-second cooldown");
+
+        // 6. clearPending (e.g. Navi bottled before 5s elapses)
+        var cleared = new NaviDialogueService.AchievementScheduler();
+        cleared.schedule(a, 100L);
+        cleared.clearPending();
+        check(cleared.pollReady(200L, true) == null, "Cleared pending advancement must not speak");
+
+        // 7. Decoupled right-click idle chat selection across progression stages
+        var zh = NaviDialogueService.catalog(true);
+        var random = RandomSource.create(99L);
+
+        var earlyCats = NaviDialogueService.activeChatCategories(List.of());
+        check(earlyCats.contains(NaviDialogueService.ChatCategory.DAILY)
+                && earlyCats.contains(NaviDialogueService.ChatCategory.MC_TRIVIA)
+                && earlyCats.contains(NaviDialogueService.ChatCategory.ZSS_KNOWLEDGE)
+                && earlyCats.contains(NaviDialogueService.ChatCategory.PROGRESS_EARLY)
+                && !earlyCats.contains(NaviDialogueService.ChatCategory.PROGRESS_MASTER),
+                "Fresh player must receive general pools plus early progress hints");
+
+        var midCats = NaviDialogueService.activeChatCategories(List.of(d));
+        check(midCats.contains(NaviDialogueService.ChatCategory.PROGRESS_EARLY)
+                && midCats.contains(NaviDialogueService.ChatCategory.PROGRESS_MID)
+                && !midCats.contains(NaviDialogueService.ChatCategory.PROGRESS_LATE),
+                "Iron/mid-stage player must unlock mid progress pool");
+
+        var lateCats = NaviDialogueService.activeChatCategories(List.of(d, nether));
+        check(!lateCats.contains(NaviDialogueService.ChatCategory.PROGRESS_EARLY)
+                && lateCats.contains(NaviDialogueService.ChatCategory.PROGRESS_MID)
+                && lateCats.contains(NaviDialogueService.ChatCategory.PROGRESS_LATE)
+                && !lateCats.contains(NaviDialogueService.ChatCategory.PROGRESS_MASTER),
+                "Nether/late-stage player must drop starter hints and unlock late progress pool");
+
+        var masterCats = NaviDialogueService.activeChatCategories(List.of(d, nether, dragon));
+        check(!masterCats.contains(NaviDialogueService.ChatCategory.PROGRESS_EARLY)
+                && !masterCats.contains(NaviDialogueService.ChatCategory.PROGRESS_MID)
+                && masterCats.contains(NaviDialogueService.ChatCategory.PROGRESS_LATE)
+                && masterCats.contains(NaviDialogueService.ChatCategory.PROGRESS_MASTER),
+                "Endgame player must unlock master progress reflections");
+
+        Set<String> achievementTexts = new HashSet<>();
+        for (ResourceLocation id : zh.achievementIds()) achievementTexts.add(zh.achievementLine(id));
+
+        String prev = null;
+        for (int i = 0; i < 60; i++) {
+            String picked = NaviDialogueService.selectChatLine(zh, List.of(), random, prev);
+            check(!achievementTexts.contains(picked),
+                    "Idle chat selection must remain decoupled from achievement-earned lines: " + picked);
+            if (prev != null) check(!picked.equals(prev), "Repeated right-click chats must not immediately repeat");
+            prev = picked;
         }
     }
 

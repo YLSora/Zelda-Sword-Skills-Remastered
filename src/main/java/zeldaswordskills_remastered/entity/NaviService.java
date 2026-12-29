@@ -46,7 +46,10 @@ public final class NaviService {
         return navi;
     }
 
-    public static void markActive(ServerPlayer player, boolean active) { player.getPersistentData().putBoolean(ACTIVE_KEY, active); }
+    public static void markActive(ServerPlayer player, boolean active) {
+        player.getPersistentData().putBoolean(ACTIVE_KEY, active);
+        if (!active) NaviDialogueService.clearPending(player);
+    }
 
     public static boolean call(ServerPlayer player) {
         NaviCreature navi = summon(player);
@@ -80,15 +83,20 @@ public final class NaviService {
     }
 
     public static void onLogin(ServerPlayer player) { restore(player); }
-    public static void onLogout(ServerPlayer player) { despawn(player); }
+    public static void onLogout(ServerPlayer player) {
+        despawn(player);
+        NaviDialogueService.onLogout(player);
+    }
     public static void onDimensionChange(ServerPlayer player) { restore(player); }
     public static void onRespawn(ServerPlayer player) { restore(player); }
     public static void onServerStopping(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) despawn(player);
+        NaviDialogueService.onServerStopping();
     }
 
     public static void forget(ServerPlayer player) {
         despawn(player);
+        NaviDialogueService.onLogout(player);
         NaviCreature.clearStoredNaviId(player);
         player.getPersistentData().remove(ACTIVE_KEY);
     }

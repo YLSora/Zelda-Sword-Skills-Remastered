@@ -1,11 +1,10 @@
 package zeldaswordskills_remastered.client.screen;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
@@ -131,17 +130,16 @@ public final class InstrumentHudScreen extends Screen {
     private Component statusText() {
         return switch (ZSSClientSongState.status()) {
             case FREE_PLAY -> Component.empty();
-            case MATCHED -> {
-                Minecraft game = Minecraft.getInstance();
-                long now = game.level == null ? 0L : game.level.getGameTime();
-                long ticks = Math.max(0L, ZSSClientSongState.deadline() - now);
-                yield Component.translatable("hud.zeldaswordskills_remastered.instrument.playing", String.format("%.1f", ticks / 20.0D));
-            }
             case FAILED -> Component.translatable("hud.zeldaswordskills_remastered.instrument.failed");
             case EFFECT_FAILED -> Component.translatable("hud.zeldaswordskills_remastered.instrument.effect_failed");
             case INSTRUMENT_TOO_WEAK -> Component.translatable("hud.zeldaswordskills_remastered.instrument.too_weak");
             case RECORDED -> Component.translatable("hud.zeldaswordskills_remastered.instrument.recorded");
-            case SUCCESS -> Component.translatable("hud.zeldaswordskills_remastered.instrument.success");
+            case SUCCESS, MATCHED -> {
+                Component songName = ZSSClientSongState.song()
+                        .map(id -> Component.translatable("song." + id.getNamespace() + "." + id.getPath()))
+                        .orElse(Component.empty());
+                yield Component.translatable("hud.zeldaswordskills_remastered.instrument.played", songName);
+            }
             default -> Component.translatable("hud.zeldaswordskills_remastered.instrument.ready");
         };
     }

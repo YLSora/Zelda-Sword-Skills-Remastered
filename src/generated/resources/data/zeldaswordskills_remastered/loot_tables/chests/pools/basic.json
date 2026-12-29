@@ -333,22 +333,6 @@
               "function": "minecraft:set_count"
             }
           ],
-          "name": "zeldaswordskills_remastered:small_key",
-          "weight": 4
-        },
-        {
-          "type": "minecraft:item",
-          "functions": [
-            {
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
-                "max": 1.0,
-                "min": 1.0
-              },
-              "function": "minecraft:set_count"
-            }
-          ],
           "name": "zeldaswordskills_remastered:red_potion",
           "weight": 3
         },
@@ -366,21 +350,6 @@
             }
           ],
           "name": "zeldaswordskills_remastered:green_potion"
-        },
-        {
-          "type": "minecraft:item",
-          "functions": [
-            {
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
-                "max": 1.0,
-                "min": 1.0
-              },
-              "function": "minecraft:set_count"
-            }
-          ],
-          "name": "zeldaswordskills_remastered:purple_potion"
         },
         {
           "type": "minecraft:item",

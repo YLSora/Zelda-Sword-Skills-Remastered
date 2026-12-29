@@ -62,22 +62,7 @@
               "function": "minecraft:set_count"
             }
           ],
-          "name": "zeldaswordskills_remastered:hawkeye_mask"
-        },
-        {
-          "type": "minecraft:item",
-          "functions": [
-            {
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
-                "max": 1.0,
-                "min": 1.0
-              },
-              "function": "minecraft:set_count"
-            }
-          ],
-          "name": "zeldaswordskills_remastered:tornado_rod"
+          "name": "zeldaswordskills_remastered:goddess_harp"
         }
       ],
       "rolls": {

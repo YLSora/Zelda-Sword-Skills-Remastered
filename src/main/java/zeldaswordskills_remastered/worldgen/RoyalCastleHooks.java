@@ -15,13 +15,25 @@ public final class RoyalCastleHooks {
     private RoyalCastleHooks() { }
 
     public static HolderSet<Structure> filterLocateStructures(ServerLevel level, HolderSet<Structure> structures) {
-        if (zeldaswordskills_remastered.config.ZSSConfig.SERVER.generateStructures.get()
-                && level.structureManager().shouldGenerateStructures()) return structures;
+        return filterLocateStructures(level.structureManager().shouldGenerateStructures(), structures);
+    }
+
+    public static HolderSet<Structure> filterLocateStructures(boolean worldStructures, HolderSet<Structure> structures) {
+        boolean masterEnabled = zeldaswordskills_remastered.config.ZSSConfig.SERVER.generateStructures.get();
+        boolean overworldChambers = zeldaswordskills_remastered.config.ZSSConfig.SERVER.generateOverworldPuzzleChambers.get();
+        boolean netherChambers = zeldaswordskills_remastered.config.ZSSConfig.SERVER.generateNetherPuzzleChambers.get();
+        if (worldStructures && masterEnabled && overworldChambers && netherChambers) return structures;
         return HolderSet.direct(structures.stream().filter(holder -> {
             Structure structure = holder.value();
-            return !(structure instanceof TempleStructure || structure instanceof EndTempleStructure
-                    || structure instanceof FairyPoolStructure || structure instanceof FairyRootStructure
-                    || structure instanceof RoyalCastleStructure);
+            if (structure instanceof PuzzleChamberStructure chamber) {
+                return worldStructures && chamber.isEnabledInConfig();
+            }
+            if (!worldStructures || !masterEnabled) {
+                return !(structure instanceof TempleStructure || structure instanceof EndTempleStructure
+                        || structure instanceof FairyPoolStructure || structure instanceof FairyRootStructure
+                        || structure instanceof RoyalCastleStructure);
+            }
+            return true;
         }).toList());
     }
 

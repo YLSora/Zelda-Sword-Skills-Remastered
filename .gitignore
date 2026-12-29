@@ -223,6 +223,7 @@ pip-log.txt
 /src/generated/resources/.cache/
 
 /docs/
+/logs/
 /.obsidian/
 /artifacts/
 /tools/*

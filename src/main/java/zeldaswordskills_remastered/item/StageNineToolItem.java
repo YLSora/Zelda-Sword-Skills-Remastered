@@ -15,7 +15,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -37,12 +36,14 @@ import zeldaswordskills_remastered.registry.ZSSRegistries;
 /** Server-authoritative item actions for stage-nine ranged tools. */
 public final class StageNineToolItem extends Item {
     public static final String UPGRADES_TAG = "upgrades";
+    private static final String LEAF_AIR_TICKS = "zss_deku_leaf_air_ticks";
     private final Kind kind;
     private final int level;
 
     public StageNineToolItem(Kind kind, int level, Properties properties) {
         super(switch (kind) {
             case DEKU_NUT, HOOKSHOT_UPGRADE -> properties;
+            case DEKU_LEAF -> properties.durability(10);
             case MEDALLION -> properties.durability(128);
             case HOOKSHOT, BOOMERANG, ROD, WHIP -> properties.durability(384);
             default -> properties.durability(256);
@@ -66,7 +67,11 @@ public final class StageNineToolItem extends Item {
             case HOOKSHOT_UPGRADE -> upgrade(serverPlayer, stack);
             case BOOMERANG -> boomerang(serverPlayer);
             case DEKU_NUT -> nut(serverPlayer, stack);
-            case DEKU_LEAF -> leaf(serverPlayer, stack);
+            case DEKU_LEAF -> {
+                DekuLeafGust.fan(serverPlayer);
+                playToolSound(serverPlayer, ZSSRegistries.WHOOSH.get(), 0.4F, 0.5F);
+                yield true;
+            }
             case ROCS_FEATHER -> feather(serverPlayer);
             case MEDALLION -> medallion(serverPlayer);
             case ROD -> rod(serverPlayer);
@@ -151,19 +156,35 @@ public final class StageNineToolItem extends Item {
         return true;
     }
 
-    private boolean leaf(ServerPlayer player, ItemStack stack) {
-        if (!consumeMagic(player, 2.0F)) return false;
-        Vec3 look = player.getLookAngle();
-        if (!player.onGround()) player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 40));
-        player.push(look.x * 0.35D, Math.max(0.12D, look.y * 0.2D), look.z * 0.35D);
-        player.level().getEntities(player, player.getBoundingBox().expandTowards(look.scale(6.0D)).inflate(2.0D),
-                entity -> (entity instanceof LivingEntity || entity instanceof ItemEntity)
-                        && entity.position().subtract(player.getEyePosition()).normalize().dot(look) > 0.55D)
-                .forEach(entity -> entity.push(look.x * 0.8D, Math.max(0.15D, look.y * 0.5D), look.z * 0.8D));
-        player.serverLevel().sendParticles(ZSSRegistries.CYCLONE.get(), player.getX(), player.getEyeY(), player.getZ(),
-                20, 0.6D, 0.5D, 0.6D, 0.08D);
-        playToolSound(player, ZSSRegistries.WHIRLWIND.get(), 0.8F, 1.0F);
-        return true;
+    @Override
+    public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
+        if (kind != Kind.DEKU_LEAF && kind != Kind.ROCS_FEATHER) return;
+        if (!(entity instanceof ServerPlayer player) || !player.isAlive() || player.isSpectator()) return;
+        boolean mainHand = player.getMainHandItem() == stack;
+        if (!mainHand && (player.getOffhandItem() != stack || player.getMainHandItem().is(this))) return;
+
+        if (kind == Kind.ROCS_FEATHER) refreshEffect(player, MobEffects.JUMP, 1);
+        if (player.onGround() || player.isInWaterOrBubble() || player.isInLava() || player.onClimbable()
+                || player.isPassenger() || player.getAbilities().flying || player.isFallFlying()) return;
+        refreshEffect(player, MobEffects.SLOW_FALLING, 0);
+        if (kind == Kind.DEKU_LEAF && !player.getAbilities().instabuild) {
+            // Count time across short jumps without changing the held stack every tick.
+            var data = player.getPersistentData();
+            int ticks = data.getInt(LEAF_AIR_TICKS) + 1;
+            if (ticks >= 20) {
+                data.remove(LEAF_AIR_TICKS);
+                stack.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(mainHand ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND));
+            } else {
+                data.putInt(LEAF_AIR_TICKS, ticks);
+            }
+        }
+    }
+
+    private static void refreshEffect(ServerPlayer player, net.minecraft.world.effect.MobEffect effect, int amplifier) {
+        MobEffectInstance active = player.getEffect(effect);
+        if (active == null || active.getAmplifier() < amplifier || active.endsWithin(2)) {
+            player.addEffect(new MobEffectInstance(effect, 5, amplifier, true, false, true));
+        }
     }
 
     private boolean feather(ServerPlayer player) {
@@ -183,7 +204,7 @@ public final class StageNineToolItem extends Item {
             if (this.level == 2) target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 2));
         }
         if (this.level == 3) BlockPos.betweenClosed(player.blockPosition().offset(-6, -2, -6), player.blockPosition().offset(6, 2, 6))
-                .forEach(pos -> ZSSBlockInteractions.quake(level, pos, player));
+                .forEach(pos -> ZSSBlockInteractions.medallionQuake(level, pos, player));
         level.sendParticles(this.level == 1 ? ParticleTypes.FLAME : this.level == 2 ? ParticleTypes.SNOWFLAKE : ParticleTypes.CLOUD,
                 player.getX(), player.getY() + 1, player.getZ(), 80, 4, 2, 4, 0.1D);
         playToolSound(player, this.level == 1 ? ZSSRegistries.MAGIC_FIRE.get()
@@ -193,11 +214,14 @@ public final class StageNineToolItem extends Item {
 
     private boolean rod(ServerPlayer player) {
         if (!consumeMagic(player, 10.0F)) return false;
-        ToolProjectile.Mode mode = switch (level) {
+        return castSpell(player, switch (level) {
             case 1 -> ToolProjectile.Mode.FIRE;
             case 2 -> ToolProjectile.Mode.ICE;
             default -> ToolProjectile.Mode.WIND;
-        };
+        });
+    }
+
+    private boolean castSpell(ServerPlayer player, ToolProjectile.Mode mode) {
         SoundEvent sound = switch (mode) {
             case FIRE -> ZSSRegistries.MAGIC_FIRE.get();
             case ICE -> ZSSRegistries.MAGIC_ICE.get();
