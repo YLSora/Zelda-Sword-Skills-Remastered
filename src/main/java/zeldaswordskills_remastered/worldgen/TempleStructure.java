@@ -3,6 +3,7 @@ package zeldaswordskills_remastered.worldgen;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
@@ -10,6 +11,7 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureType;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
+import zeldaswordskills_remastered.config.StructureRate;
 import zeldaswordskills_remastered.config.ZSSConfig;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 
@@ -55,8 +57,10 @@ public final class TempleStructure extends Structure {
 
     @Override
     public Optional<GenerationStub> findGenerationPoint(GenerationContext context) {
-        return ZSSConfig.SERVER.generateStructures.get()
-                ? delegate.findGenerationPoint(context) : Optional.empty();
+        if (!ZSSConfig.SERVER.generateStructures.get()) return Optional.empty();
+        var key = context.registryAccess().registryOrThrow(Registries.STRUCTURE).getKey(this);
+        var rate = StructureRate.find(key);
+        return rate == null || rate.multiplier() > 0 ? delegate.findGenerationPoint(context) : Optional.empty();
     }
 
     @Override

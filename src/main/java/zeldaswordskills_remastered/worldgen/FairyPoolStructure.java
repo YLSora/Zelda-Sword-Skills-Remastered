@@ -10,7 +10,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureType;
-import zeldaswordskills_remastered.config.ZSSConfig;
+import zeldaswordskills_remastered.config.StructureRate;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 
 import java.util.Optional;
@@ -22,7 +22,7 @@ public final class FairyPoolStructure extends Structure {
     @Override public StructureType<?> type() { return ZSSRegistries.FAIRY_POOL_STRUCTURE.get(); }
 
     @Override public Optional<GenerationStub> findGenerationPoint(GenerationContext context) {
-        if (!ZSSConfig.SERVER.generateStructures.get()) return Optional.empty();
+        if (!StructureRate.FAIRY_POOL.enabled()) return Optional.empty();
         int x = context.chunkPos().getMiddleBlockX() - FairyPoolPiece.RADIUS;
         int z = context.chunkPos().getMiddleBlockZ() - FairyPoolPiece.RADIUS;
         int size = FairyPoolPiece.SIZE;

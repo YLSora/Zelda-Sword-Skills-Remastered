@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureType;
-import zeldaswordskills_remastered.config.ZSSConfig;
+import zeldaswordskills_remastered.config.StructureRate;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 
 import java.util.Optional;
@@ -45,10 +45,7 @@ public final class PuzzleChamberStructure extends Structure {
     }
 
     public boolean isEnabledInConfig() {
-        if (!ZSSConfig.SERVER.generateStructures.get()) return false;
-        return theme.isNether()
-                ? ZSSConfig.SERVER.generateNetherPuzzleChambers.get()
-                : ZSSConfig.SERVER.generateOverworldPuzzleChambers.get();
+        return StructureRate.valueOf(theme.name()).enabled();
     }
 
     @Override

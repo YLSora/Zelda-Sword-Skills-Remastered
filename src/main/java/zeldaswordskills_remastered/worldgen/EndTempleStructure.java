@@ -10,7 +10,7 @@ import net.minecraft.world.level.levelgen.structure.StructureType;
 import net.minecraft.world.level.levelgen.structure.pools.JigsawPlacement;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
-import zeldaswordskills_remastered.config.ZSSConfig;
+import zeldaswordskills_remastered.config.StructureRate;
 
 import java.util.Optional;
 
@@ -23,7 +23,7 @@ public final class EndTempleStructure extends Structure {
     public EndTempleStructure(StructureSettings settings,Holder<StructureTemplatePool> pool) { super(settings);this.pool=pool; }
     @Override public StructureType<?> type() { return ZSSRegistries.END_TEMPLE_STRUCTURE.get(); }
     @Override public Optional<GenerationStub> findGenerationPoint(GenerationContext context) {
-        if (!ZSSConfig.SERVER.generateStructures.get()) return Optional.empty();
+        if (!StructureRate.END_DUNGEON.enabled()) return Optional.empty();
         BlockPos origin=new BlockPos(context.chunkPos().getMinBlockX(),0,context.chunkPos().getMinBlockZ());
         return JigsawPlacement.addPieces(context,pool,Optional.empty(),1,origin,false,
                 Optional.of(Heightmap.Types.WORLD_SURFACE_WG),32).filter(stub -> {

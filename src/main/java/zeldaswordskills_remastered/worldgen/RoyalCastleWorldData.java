@@ -48,7 +48,8 @@ public final class RoyalCastleWorldData extends SavedData {
         var random = level.getChunkSource().randomState();
         RoyalCastleWorldData data = level.getDataStorage().get(RoyalCastleWorldData::load, NAME);
         if (data == null) {
-            if (!level.structureManager().shouldGenerateStructures() || !ZSSConfig.SERVER.generateStructures.get()) return;
+            if (!level.structureManager().shouldGenerateStructures() || !ZSSConfig.SERVER.generateStructures.get()
+                    || !ZSSConfig.SERVER.generateRoyalCastle.get()) return;
             ZeldaSwordSkills_Remastered.LOGGER.info("Searching for the unique royal castle plains site...");
             Path regions = level.getServer().getWorldPath(LevelResource.ROOT).resolve("region");
             var found = RoyalCastleLocator.find(level.getSeed(), level.getChunkSource().getGenerator(), random,

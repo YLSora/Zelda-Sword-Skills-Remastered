@@ -145,27 +145,10 @@ public final class PuzzleChamberGameTests {
                 .toList();
         HolderSet<net.minecraft.world.level.levelgen.structure.Structure> allFive = HolderSet.direct(holders);
 
-        ZSSConfig.SERVER.generateStructures.set(true);
-        ZSSConfig.SERVER.generateOverworldPuzzleChambers.set(true);
-        ZSSConfig.SERVER.generateNetherPuzzleChambers.set(true);
         helper.assertTrue(RoyalCastleHooks.filterLocateStructures(true, allFive).size() == 5,
                 "All 5 puzzle chambers should be locatable when enabled");
         helper.assertTrue(RoyalCastleHooks.filterLocateStructures(false, allFive).size() == 0,
                 "Disabling world structures must block locating all puzzle chambers");
-
-        ZSSConfig.SERVER.generateOverworldPuzzleChambers.set(false);
-        helper.assertTrue(RoyalCastleHooks.filterLocateStructures(true, allFive).size() == 2,
-                "Disabling Overworld puzzle chambers must leave only the 2 Nether chambers locatable");
-
-        ZSSConfig.SERVER.generateOverworldPuzzleChambers.set(true);
-        ZSSConfig.SERVER.generateNetherPuzzleChambers.set(false);
-        helper.assertTrue(RoyalCastleHooks.filterLocateStructures(true, allFive).size() == 3,
-                "Disabling Nether puzzle chambers must leave only the 3 Overworld chambers locatable");
-
-        ZSSConfig.SERVER.generateNetherPuzzleChambers.set(true);
-        ZSSConfig.SERVER.generateStructures.set(false);
-        helper.assertTrue(RoyalCastleHooks.filterLocateStructures(true, allFive).size() == 0,
-                "Disabling master generateStructures must block locating all puzzle chambers");
 
         var ctx = StructurePieceSerializationContext.fromLevel(level);
         for (PuzzleChamberTheme theme : PuzzleChamberTheme.values()) {
@@ -3413,8 +3396,6 @@ public final class PuzzleChamberGameTests {
         var regs = level.registryAccess();
         var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
         var random = RandomState.create(generator.generatorSettings().value(), regs.registryOrThrow(Registries.NOISE).asLookup(), 42L);
-        ZSSConfig.SERVER.generateStructures.set(true);
-        ZSSConfig.SERVER.generateNetherPuzzleChambers.set(true);
         for (var theme : List.of(PuzzleChamberTheme.GRAPPLE_SANCTUM, PuzzleChamberTheme.MAGMA_VAULT)) {
             var structure = regs.registryOrThrow(Registries.STRUCTURE).get(theme.structureId());
             boolean found = false;

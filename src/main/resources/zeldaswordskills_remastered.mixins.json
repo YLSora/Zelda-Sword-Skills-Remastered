@@ -12,7 +12,9 @@
     "LivingEffectSourceMixin",
     "GeodeFeatureMixin",
     "SecretRoomItemUseMixin",
-    "SecretRoomGlidingMixin"
+    "SecretRoomGlidingMixin",
+    "StructurePlacementAccessor",
+    "StructureRatesMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

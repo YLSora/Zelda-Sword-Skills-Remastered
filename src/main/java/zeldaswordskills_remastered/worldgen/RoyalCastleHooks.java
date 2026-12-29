@@ -9,6 +9,8 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
+import zeldaswordskills_remastered.config.StructureRate;
+import zeldaswordskills_remastered.config.ZSSConfig;
 
 /** Called by Forge's bundled ASM coremod API at the vanilla integration points. */
 public final class RoyalCastleHooks {
@@ -19,20 +21,15 @@ public final class RoyalCastleHooks {
     }
 
     public static HolderSet<Structure> filterLocateStructures(boolean worldStructures, HolderSet<Structure> structures) {
-        boolean masterEnabled = zeldaswordskills_remastered.config.ZSSConfig.SERVER.generateStructures.get();
-        boolean overworldChambers = zeldaswordskills_remastered.config.ZSSConfig.SERVER.generateOverworldPuzzleChambers.get();
-        boolean netherChambers = zeldaswordskills_remastered.config.ZSSConfig.SERVER.generateNetherPuzzleChambers.get();
-        if (worldStructures && masterEnabled && overworldChambers && netherChambers) return structures;
+        boolean enabled = worldStructures && ZSSConfig.SERVER.generateStructures.get();
         return HolderSet.direct(structures.stream().filter(holder -> {
             Structure structure = holder.value();
-            if (structure instanceof PuzzleChamberStructure chamber) {
-                return worldStructures && chamber.isEnabledInConfig();
-            }
-            if (!worldStructures || !masterEnabled) {
-                return !(structure instanceof TempleStructure || structure instanceof EndTempleStructure
-                        || structure instanceof FairyPoolStructure || structure instanceof FairyRootStructure
-                        || structure instanceof RoyalCastleStructure);
-            }
+            if (structure instanceof RoyalCastleStructure) return enabled && ZSSConfig.SERVER.generateRoyalCastle.get();
+            if (structure instanceof PuzzleChamberStructure chamber) return enabled && chamber.isEnabledInConfig();
+            if (structure instanceof TempleStructure || structure instanceof EndTempleStructure
+                    || structure instanceof FairyPoolStructure || structure instanceof FairyRootStructure)
+                return enabled && holder.unwrapKey().map(key -> StructureRate.find(key.location()))
+                        .map(rate -> rate.multiplier() > 0).orElse(true);
             return true;
         }).toList());
     }

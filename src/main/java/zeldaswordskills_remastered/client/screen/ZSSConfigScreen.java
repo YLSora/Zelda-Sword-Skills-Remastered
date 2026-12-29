@@ -14,7 +14,7 @@ import zeldaswordskills_remastered.config.MagicBarTextMode;
 import zeldaswordskills_remastered.config.ZSSConfig;
 
 /**
- * Client configuration screen exposed via Forge's Mods -> Config button.
+ * Configuration screen exposed via Forge's Mods -> Config button.
  * Provides preset selection, visibility and text placement modes, scale adjustment,
  * a direct launcher into {@link MagicBarLayoutScreen}, and toggles for other client ZSS options.
  */
@@ -108,6 +108,10 @@ public final class ZSSConfigScreen extends Screen {
                     replacePickupSounds = !replacePickupSounds;
                     pickupSoundsButton.setMessage(booleanOption("replace_pickup_sounds", replacePickupSounds));
                 }).bounds(left, y, fullWidth, 20).build());
+
+        y += 24;
+        addRenderableWidget(Button.builder(Component.translatable("screen.zeldaswordskills_remastered.structures.open"),
+                b -> minecraft.setScreen(new StructureConfigScreen(this))).bounds(left, y, fullWidth, 20).build());
 
         int bottomY = Math.max(y + 30, height - 28);
         int bottomGap = 8;

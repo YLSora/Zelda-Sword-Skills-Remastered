@@ -1015,7 +1015,7 @@ public final class ZSSDataGenerators {
                 Map.entry("config.zeldaswordskills_remastered.magic_bar_display.hidden", "完全隐藏"),
                 Map.entry("config.zeldaswordskills_remastered.magic_bar_text.below", "下方"),
                 Map.entry("config.zeldaswordskills_remastered.magic_bar_text.above", "上方"),
-                Map.entry("screen.zeldaswordskills_remastered.config.title", "塞尔达剑技 客户端配置"),
+                Map.entry("screen.zeldaswordskills_remastered.config.title", "塞尔达剑技 设置"),
                 Map.entry("screen.zeldaswordskills_remastered.config.edit_magic_bar", "拖动调整魔力条位置与大小..."),
                 Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_position", "魔力条位置：%s"),
                 Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_display", "魔力条显示：%s"),
@@ -1047,7 +1047,7 @@ public final class ZSSDataGenerators {
                 Map.entry("config.zeldaswordskills_remastered.magic_bar_display.hidden", "Hidden"),
                 Map.entry("config.zeldaswordskills_remastered.magic_bar_text.below", "Below"),
                 Map.entry("config.zeldaswordskills_remastered.magic_bar_text.above", "Above"),
-                Map.entry("screen.zeldaswordskills_remastered.config.title", "ZeldaSwordSkills Client Config"),
+                Map.entry("screen.zeldaswordskills_remastered.config.title", "Zelda Sword Skills Settings"),
                 Map.entry("screen.zeldaswordskills_remastered.config.edit_magic_bar", "Edit Magic Bar Position & Size..."),
                 Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_position", "Position: %s"),
                 Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_display", "Display: %s"),
@@ -1067,6 +1067,45 @@ public final class ZSSDataGenerators {
                 Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.resize_tooltip", "Drag bottom-right icon to resize (%s%%)"),
                 Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.hunger_ref", "Hunger Bar"));
         values.forEach(provider::add);
+        addStructureScreenTranslations(provider, chinese);
+    }
+
+    private static void addStructureScreenTranslations(LanguageProvider provider, boolean chinese) {
+        String key = "screen.zeldaswordskills_remastered.structures.";
+        provider.add(key + "open", chinese ? "结构生成设置..." : "Structure Generation...");
+        provider.add(key + "title", chinese ? "结构生成设置" : "Structure Generation");
+        provider.add(key + "defaults", chinese ? "新存档默认值 · 已有配置保持不变" : "New world defaults · Keeps existing settings");
+        provider.add(key + "current", chinese ? "当前存档 · 重新进入世界后，仅影响新生成的区块" : "Current world · Reopen to apply to new chunks only");
+        provider.add(key + "remote", chinese ? "服务器设置只读，请联系服务器管理员修改" : "Read only · Ask the server owner to make changes");
+        provider.add(key + "enabled", chinese ? "结构生成总开关 %s" : "Generate Structures %s");
+        provider.add(key + "enabled_hint", chinese
+                ? "控制本模组的神殿、解谜地牢、妖精池、精灵树根和王族城堡。世界本身也须开启结构生成。"
+                : "Controls temples, puzzle chambers, fairy pools, fairy roots and the royal castle. The world must also allow structures.");
+        provider.add(key + "castle", chinese ? "王族城堡 %s" : "Royal Castle %s");
+        provider.add(key + "castle_hint", chinese
+                ? "每个世界最多生成一座王族城堡。关闭后保留已生成的城堡。"
+                : "At most one royal castle can generate per world. Turning this off keeps existing castles.");
+        provider.add(key + "rate", "%s  %s×");
+        provider.add(key + "rate_hint", chinese
+                ? "%s · %s\n0.0× 停止生成，1.0× 使用默认频率。实际数量受群系和地形影响。\n拖动滑块或按左右方向键调整。"
+                : "%s · %s\n0.0× disables generation. 1.0× uses the default rate. Biomes and terrain affect the final count.\nDrag or use the left and right arrow keys.");
+        provider.add(key + "overworld", chinese ? "主世界" : "Overworld");
+        provider.add(key + "nether", chinese ? "下界" : "Nether");
+        provider.add(key + "end", chinese ? "末地" : "End");
+        provider.add(key + "desert_dungeon", chinese ? "沙之神殿" : "Desert Temple");
+        provider.add(key + "earth_dungeon", chinese ? "大地神殿" : "Earth Temple");
+        provider.add(key + "forest_dungeon", chinese ? "森林神殿" : "Forest Temple");
+        provider.add(key + "ice_dungeon", chinese ? "冰之神殿" : "Ice Temple");
+        provider.add(key + "water_dungeon", chinese ? "水之神殿" : "Water Temple");
+        provider.add(key + "fire_dungeon", chinese ? "火之神殿" : "Fire Temple");
+        provider.add(key + "end_dungeon", chinese ? "终末神殿" : "End Temple");
+        provider.add(key + "bomb_chamber", chinese ? "裂石与炸弹密室" : "Bomb Chamber");
+        provider.add(key + "time_corridor", chinese ? "时之回廊" : "Time Corridor");
+        provider.add(key + "strength_trial", chinese ? "力士与重锤试炼" : "Strength Trial");
+        provider.add(key + "grapple_sanctum", chinese ? "钩爪与长鞭空中秘境" : "Grapple Sanctum");
+        provider.add(key + "magma_vault", chinese ? "震地与熔岩密室" : "Magma Vault");
+        provider.add(key + "fairy_pool", chinese ? "妖精池" : "Fairy Pool");
+        provider.add(key + "fairy_root", chinese ? "精灵树根" : "Fairy Root");
     }
 
     private static void addCreativeTabs(LanguageProvider provider, Map<String, String> names) {

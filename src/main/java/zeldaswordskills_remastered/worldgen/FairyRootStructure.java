@@ -8,7 +8,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureType;
-import zeldaswordskills_remastered.config.ZSSConfig;
+import zeldaswordskills_remastered.config.StructureRate;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 
 import java.util.Optional;
@@ -21,7 +21,7 @@ public final class FairyRootStructure extends Structure {
     @Override public StructureType<?> type() { return ZSSRegistries.FAIRY_ROOT_STRUCTURE.get(); }
 
     @Override public Optional<GenerationStub> findGenerationPoint(GenerationContext context) {
-        if (!ZSSConfig.SERVER.generateStructures.get()) return Optional.empty();
+        if (!StructureRate.FAIRY_ROOT.enabled()) return Optional.empty();
         int x = context.chunkPos().getMinBlockX();
         int z = context.chunkPos().getMinBlockZ();
         NoiseColumn center = context.chunkGenerator().getBaseColumn(x + 8, z + 8,

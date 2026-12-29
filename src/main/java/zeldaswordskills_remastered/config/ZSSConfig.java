@@ -2,6 +2,8 @@ package zeldaswordskills_remastered.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
+import java.util.EnumMap;
+
 public final class ZSSConfig {
     public static final ForgeConfigSpec SERVER_SPEC;
     public static final Server SERVER;
@@ -68,8 +70,9 @@ public final class ZSSConfig {
         public final ForgeConfigSpec.IntValue maximumHeartContainers;
         public final ForgeConfigSpec.BooleanValue flashAssaultCanRemovePlayerArmor;
         public final ForgeConfigSpec.BooleanValue generateStructures;
-        public final ForgeConfigSpec.BooleanValue generateOverworldPuzzleChambers;
-        public final ForgeConfigSpec.BooleanValue generateNetherPuzzleChambers;
+        public final ForgeConfigSpec.BooleanValue generateRoyalCastle;
+        public final EnumMap<StructureRate, ForgeConfigSpec.ConfigValue<Number>> structureMultipliers =
+                new EnumMap<>(StructureRate.class);
         public final ForgeConfigSpec.BooleanValue masterMode;
         public final ForgeConfigSpec.BooleanValue generateZssLoot;
 
@@ -94,10 +97,16 @@ public final class ZSSConfig {
             builder.push("worldgen");
             generateStructures = builder.comment("Generate Zelda temples, fairy pools, fairy roots, puzzle chambers and the unique royal castle in newly generated chunks.")
                     .define("generateStructures", true);
-            generateOverworldPuzzleChambers = builder.comment("Generate Overworld Zelda puzzle chambers (Bomb Chamber, Time Corridor, Strength Trial) when generateStructures is enabled.")
-                    .define("generateOverworldPuzzleChambers", true);
-            generateNetherPuzzleChambers = builder.comment("Generate Nether Zelda puzzle chambers (Grapple Sanctum, Magma Vault) when generateStructures is enabled.")
-                    .define("generateNetherPuzzleChambers", true);
+            generateRoyalCastle = builder.comment("Allow the unique royal castle and its underground crypt.")
+                    .define("generateRoyalCastle", true);
+            builder.comment("Structure generation multipliers for new chunks. Reopen the world after editing.",
+                    "0.0 disables a structure, 1.0 keeps its normal rate. Terrain and biome checks still apply.",
+                    "Allowed values: " + StructureRate.STEPS)
+                    .push("multipliers");
+            for (StructureRate rate : StructureRate.values()) {
+                structureMultipliers.put(rate, builder.<Number>define(rate.id(), 1.0D, StructureRate::isValid));
+            }
+            builder.pop();
             builder.pop();
 
             builder.push("gameplay");
