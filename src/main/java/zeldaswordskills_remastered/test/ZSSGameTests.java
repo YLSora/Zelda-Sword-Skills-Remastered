@@ -2815,11 +2815,12 @@ public final class ZSSGameTests {
         helper.assertTrue(darunia != null, "Darunia factory failed");
         darunia.setCustomName(net.minecraft.network.chat.Component.literal("Darunia"));
         SongDefinition saria = SongCatalog.get(ZSSContentIds.SARIA).orElseThrow();
-        QuestService.onSongPlayed(player, darunia, saria, 5);
+        int fairyStrength = ((InstrumentItem) ZSSRegistries.FAIRY_OCARINA.get()).songStrength();
+        QuestService.onSongPlayed(player, darunia, saria, fairyStrength);
         int gauntlets = countItem(player, ZSSRegistries.getItem("silver_gauntlets"));
         QuestService.onSongPlayed(player, darunia, saria, 5);
         helper.assertTrue(gauntlets == 1 && countItem(player, ZSSRegistries.getItem("silver_gauntlets")) == 1,
-                "Darunia's Silver Gauntlets reward was missing or repeatable");
+                "Darunia should reward the Fairy Ocarina once, even when switching instruments");
         helper.succeed();
     }
 

@@ -2,6 +2,10 @@
   "feature": "zeldaswordskills_remastered:bomb_flowers",
   "placement": [
     {
+      "type": "zeldaswordskills_remastered:feature_rate",
+      "feature": "surface_bomb_flowers"
+    },
+    {
       "type": "minecraft:rarity_filter",
       "chance": 1
     },

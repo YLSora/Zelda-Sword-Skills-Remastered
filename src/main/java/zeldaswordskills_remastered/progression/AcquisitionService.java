@@ -49,11 +49,12 @@ public final class AcquisitionService {
     public static void initializePlayer(ServerPlayer player, ZSSPlayerData data) {
         if (data.receivedStartingGear()) return;
         data.markReceivedStartingGear();
-        if (!ZSSConfig.SERVER.giveStartingItems.get()) return;
-        ItemStack orb = new ItemStack(ZSSRegistries.getItem("skill_orb"));
-        orb.getOrCreateTag().putString(ProgressionItem.SKILL_TAG, ZSSContentIds.SWORD_BASIC.toString());
-        give(player, orb);
-        give(player, new ItemStack(ZSSRegistries.getItem("links_house")));
+        if (ZSSConfig.SERVER.giveBasicSwordOrb.get()) {
+            ItemStack orb = new ItemStack(ZSSRegistries.getItem("skill_orb"));
+            orb.getOrCreateTag().putString(ProgressionItem.SKILL_TAG, ZSSContentIds.SWORD_BASIC.toString());
+            give(player, orb);
+        }
+        if (ZSSConfig.SERVER.giveLinksHouse.get()) give(player, new ItemStack(ZSSRegistries.getItem("links_house")));
     }
 
     public static boolean interact(ServerPlayer player, Entity target, InteractionHand hand) {

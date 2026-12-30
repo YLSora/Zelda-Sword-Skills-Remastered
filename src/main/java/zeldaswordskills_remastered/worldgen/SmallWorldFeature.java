@@ -6,12 +6,16 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 import zeldaswordskills_remastered.block.BombFlowerBlock;
 import zeldaswordskills_remastered.block.entity.StageNineBlockEntities;
+import zeldaswordskills_remastered.config.ZSSConfig;
 import zeldaswordskills_remastered.data.DungeonLootTables;
 import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
@@ -24,19 +28,30 @@ public final class SmallWorldFeature extends Feature<NoneFeatureConfiguration> {
     @Override public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> context) {
         if(kind==Kind.SONG_PILLAR)return pillar(context);
         var world=context.level();var random=context.random();
-        int remaining=kind==Kind.GOSSIP_STONE?1:kind==Kind.BOMB_FLOWERS?6:1+random.nextInt(4);
+        int remaining=kind==Kind.GOSSIP_STONE?1:kind==Kind.BOMB_FLOWERS?6:1+random.nextInt(ZSSConfig.SERVER.maxJarsPerCluster.get());
+        boolean allowWater = kind == Kind.JARS && ZSSConfig.SERVER.allowJarsInWater.get();
+        BlockPos origin = context.origin();
+        if (allowWater && isWaterSource(world.getBlockState(origin.below()))
+                && origin.getY() == world.getHeight(Heightmap.Types.WORLD_SURFACE, origin.getX(), origin.getZ())) {
+            origin = origin.atY(world.getHeight(Heightmap.Types.OCEAN_FLOOR, origin.getX(), origin.getZ()));
+        }
         int placed=0;
         for(int attempt=0;attempt<(kind==Kind.GOSSIP_STONE?1:64)&&remaining>0;attempt++) {
             int spread=kind==Kind.BOMB_FLOWERS?8:4;
-            BlockPos pos=kind==Kind.GOSSIP_STONE?context.origin():context.origin().offset(random.nextInt(spread)-random.nextInt(spread),
+            BlockPos pos=kind==Kind.GOSSIP_STONE?origin:origin.offset(random.nextInt(spread)-random.nextInt(spread),
                     random.nextInt(4)-random.nextInt(4),random.nextInt(spread)-random.nextInt(spread));
-            if(!world.ensureCanWrite(pos)||!world.isEmptyBlock(pos)||!world.getBlockState(pos.below()).isFaceSturdy(world,pos.below(),Direction.UP))continue;
+            if (!world.ensureCanWrite(pos) || !world.hasChunkAt(pos)) continue;
+            BlockState target = world.getBlockState(pos);
+            boolean submerged = allowWater && isWaterSource(target);
+            if ((!target.isAir() && !submerged) || target.hasBlockEntity()
+                    || !world.getBlockState(pos.below()).isFaceSturdy(world, pos.below(), Direction.UP)) continue;
             if(kind==Kind.BOMB_FLOWERS) {
                 var state=ZSSRegistries.BOMB_FLOWER.get().defaultBlockState().setValue(BombFlowerBlock.AGE,random.nextInt(4));
                 if(world.getBlockState(pos.below()).is(Blocks.COBBLESTONE)||!state.canSurvive(world,pos))continue;
                 world.setBlock(pos,state,2);
             } else if(kind==Kind.JARS) {
-                world.setBlock(pos,ZSSRegistries.CERAMIC_JAR.get().defaultBlockState(),2);
+                BlockState jar = ZSSRegistries.CERAMIC_JAR.get().defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, submerged);
+                if (!world.setBlock(pos, jar, 2)) continue;
                 if(world.getBlockEntity(pos) instanceof StageNineBlockEntities.Storage storage) storage.setLootTable(DungeonLootTables.JAR,random.nextLong());
             } else {
                 if(!world.canSeeSky(pos))continue;
@@ -50,6 +65,10 @@ public final class SmallWorldFeature extends Feature<NoneFeatureConfiguration> {
         }
         return placed>0;
     }
+    private static boolean isWaterSource(BlockState state) {
+        return state.is(Blocks.WATER) && state.getFluidState().isSource();
+    }
+
     private boolean pillar(FeaturePlaceContext<NoneFeatureConfiguration> context) {
         var world=context.level();var pos=context.origin();var random=context.random();
         // Check the whole footprint before writing so generation never cuts into another structure.

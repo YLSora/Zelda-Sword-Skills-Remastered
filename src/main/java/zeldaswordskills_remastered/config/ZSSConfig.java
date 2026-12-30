@@ -1,11 +1,15 @@
 package zeldaswordskills_remastered.config;
 
+import com.electronwill.nightconfig.core.CommentedConfig;
+import com.electronwill.nightconfig.core.utils.UnmodifiableConfigWrapper;
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.fml.config.IConfigSpec;
 
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 
 public final class ZSSConfig {
-    public static final ForgeConfigSpec SERVER_SPEC;
+    public static final ServerSpec SERVER_SPEC;
     public static final Server SERVER;
     public static final ForgeConfigSpec CLIENT_SPEC;
     public static final Client CLIENT;
@@ -13,13 +17,42 @@ public final class ZSSConfig {
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         SERVER = new Server(builder);
-        SERVER_SPEC = builder.build();
+        SERVER_SPEC = new ServerSpec(builder.build());
         builder = new ForgeConfigSpec.Builder();
         CLIENT = new Client(builder);
         CLIENT_SPEC = builder.build();
     }
 
     private ZSSConfig() {
+    }
+
+    /** Split old starting kits before Forge removes unknown keys and inserts defaults. */
+    public static final class ServerSpec extends UnmodifiableConfigWrapper<ForgeConfigSpec> implements IConfigSpec<ServerSpec> {
+        private ServerSpec(ForgeConfigSpec delegate) { super(delegate); }
+
+        private static void migrateStartingKit(CommentedConfig file) {
+            if (file == null || !(file.get("player") instanceof CommentedConfig player)
+                    || !(player.get("giveStartingItems") instanceof Boolean enabled)) return;
+            player.add("giveLinksHouse", enabled);
+            player.add("giveBasicSwordOrb", enabled);
+            player.remove("giveStartingItems");
+        }
+
+        @Override public void acceptConfig(CommentedConfig file) {
+            migrateStartingKit(file);
+            config.acceptConfig(file);
+        }
+
+        @Override public int correct(CommentedConfig file) {
+            migrateStartingKit(file);
+            return config.correct(file);
+        }
+
+        @Override public boolean isCorrect(CommentedConfig file) { return config.isCorrect(file); }
+        @Override public boolean isCorrecting() { return config.isCorrecting(); }
+        @Override public void afterReload() { config.afterReload(); }
+        public boolean isLoaded() { return config.isLoaded(); }
+        public void setConfig(CommentedConfig file) { acceptConfig(file); }
     }
 
     public static final class Client {
@@ -63,7 +96,8 @@ public final class ZSSConfig {
         public final ForgeConfigSpec.DoubleValue startingMagic;
         public final ForgeConfigSpec.DoubleValue maximumMagic;
         public final ForgeConfigSpec.BooleanValue resetSkillsOnDeath;
-        public final ForgeConfigSpec.BooleanValue giveStartingItems;
+        public final ForgeConfigSpec.BooleanValue giveLinksHouse;
+        public final ForgeConfigSpec.BooleanValue giveBasicSwordOrb;
         public final ForgeConfigSpec.BooleanValue naturalMonsterSpawning;
         public final ForgeConfigSpec.BooleanValue canTargetPlayers;
         public final ForgeConfigSpec.IntValue intentsPerSecond;
@@ -73,6 +107,12 @@ public final class ZSSConfig {
         public final ForgeConfigSpec.BooleanValue generateRoyalCastle;
         public final EnumMap<StructureRate, ForgeConfigSpec.ConfigValue<Number>> structureMultipliers =
                 new EnumMap<>(StructureRate.class);
+        public final LinkedHashMap<String, ForgeConfigSpec.ConfigValue<Number>> featureMultipliers = new LinkedHashMap<>();
+        public final LinkedHashMap<String, ForgeConfigSpec.ConfigValue<Number>> mobMultipliers = new LinkedHashMap<>();
+        public final ForgeConfigSpec.BooleanValue allowJarsInWater;
+        public final ForgeConfigSpec.IntValue maxJarsPerCluster;
+        public final ForgeConfigSpec.IntValue darknutGraceDays;
+        public final ForgeConfigSpec.IntValue wizzrobeGraceDays;
         public final ForgeConfigSpec.BooleanValue masterMode;
         public final ForgeConfigSpec.BooleanValue generateZssLoot;
 
@@ -84,8 +124,10 @@ public final class ZSSConfig {
                     .defineInRange("maximumMagic", 200.0D, 50.0D, 1000.0D);
             resetSkillsOnDeath = builder.comment("Reset learned sword skills on death, independently of keepInventory. Heart Containers and other progression are retained.")
                     .define("resetSkillsOnDeath", false);
-            giveStartingItems = builder.comment("Give one Basic Sword Skill Orb and one Link's House on a player's first initialization. Disabled grants are not retried later.")
-                    .define("giveStartingItems", true);
+            giveLinksHouse = builder.comment("Give Link's House once when a player first joins this world.")
+                    .define("giveLinksHouse", true);
+            giveBasicSwordOrb = builder.comment("Give one Basic Sword Skill Orb once when a player first joins this world.")
+                    .define("giveBasicSwordOrb", true);
             canTargetPlayers = builder.comment("Allow lock-on targeting of other players.")
                     .define("canTargetPlayers", false);
             maximumHeartContainers = builder.comment("Maximum number of Heart Containers a player can obtain.")
@@ -109,6 +151,27 @@ public final class ZSSConfig {
             builder.pop();
             builder.pop();
 
+            builder.push("smallFeatures");
+            allowJarsInWater = builder.comment("Allow naturally generated ceramic jars in water.")
+                    .define("allowJarsInWater", false);
+            maxJarsPerCluster = builder.comment("Maximum number of naturally generated ceramic jars in each cluster.")
+                    .defineInRange("maxJarsPerCluster", 4, 1, 20);
+            defineRates(builder, featureMultipliers, "surface_jars", "underground_jars", "nether_jars",
+                    "surface_bomb_flowers", "underground_bomb_flowers", "gossip_stone", "song_pillar");
+            builder.pop();
+
+            builder.push("naturalSpawns");
+            darknutGraceDays = builder.comment("Days before Darknuts can spawn naturally. Zero disables the delay.")
+                    .defineInRange("darknutGraceDays", 0, 0, 30);
+            wizzrobeGraceDays = builder.comment("Days before Wizzrobes can spawn naturally. Zero disables the delay.")
+                    .defineInRange("wizzrobeGraceDays", 0, 0, 30);
+            defineRates(builder, mobMultipliers,
+                    "chu", "chu_green", "chu_blue", "chu_yellow", "baba_deku", "baba_fire", "baba_withered",
+                    "octorok", "octorok_bomb", "skulltula", "skulltula_gold", "fairy",
+                    "keese", "keese_fire", "keese_ice", "keese_thunder", "keese_cursed", "darknut", "darknut_mighty",
+                    "wizzrobe", "wizzrobe_ice", "wizzrobe_lightning", "wizzrobe_wind");
+            builder.pop();
+
             builder.push("gameplay");
             naturalMonsterSpawning = builder.comment("Allow natural ZSS monster spawning. Also requires doMobSpawning; does not affect dungeon encounters or explicit summons.")
                     .define("naturalMonsterSpawning", true);
@@ -121,6 +184,15 @@ public final class ZSSConfig {
             builder.push("network");
             intentsPerSecond = builder.comment("Maximum accepted gameplay intent packets per player per second.")
                     .defineInRange("intentsPerSecond", 10, 1, 20);
+            builder.pop();
+        }
+
+        private static void defineRates(ForgeConfigSpec.Builder builder,
+                                        LinkedHashMap<String, ForgeConfigSpec.ConfigValue<Number>> target,
+                                        String... ids) {
+            builder.comment("0.0 disables natural generation. 1.0 preserves the normal rate.",
+                    "Allowed values: " + StructureRate.STEPS).push("multipliers");
+            for (String id : ids) target.put(id, builder.<Number>define(id, 1.0D, StructureRate::isValid));
             builder.pop();
         }
     }

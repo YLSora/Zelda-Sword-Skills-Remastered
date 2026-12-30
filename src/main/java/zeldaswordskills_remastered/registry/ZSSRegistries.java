@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.levelgen.placement.PlacementModifierType;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.common.ForgeSpawnEggItem;
@@ -73,6 +74,7 @@ import zeldaswordskills_remastered.recipe.BagToBombArrowRecipe;
 import zeldaswordskills_remastered.recipe.TunicDyeRecipe;
 import zeldaswordskills_remastered.loot.AddTableLootModifier;
 import zeldaswordskills_remastered.worldgen.DungeonType;
+import zeldaswordskills_remastered.worldgen.FeatureRatePlacement;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -103,6 +105,10 @@ public final class ZSSRegistries {
     public static final RegistryObject<net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType> ROYAL_CASTLE_PIECE = STRUCTURE_PIECES.register("royal_castle", () -> zeldaswordskills_remastered.worldgen.RoyalCastlePiece::new);
     public static final RegistryObject<net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType<zeldaswordskills_remastered.worldgen.RoyalCastlePlacement>> ROYAL_CASTLE_PLACEMENT = STRUCTURE_PLACEMENTS.register("royal_castle", () -> () -> zeldaswordskills_remastered.worldgen.RoyalCastlePlacement.CODEC);
     public static final DeferredRegister<net.minecraft.world.level.levelgen.feature.Feature<?>> FEATURES = DeferredRegister.create(Registries.FEATURE, ZeldaSwordSkills_Remastered.MOD_ID);
+    public static final DeferredRegister<PlacementModifierType<?>> PLACEMENT_MODIFIERS =
+            DeferredRegister.create(Registries.PLACEMENT_MODIFIER_TYPE, ZeldaSwordSkills_Remastered.MOD_ID);
+    public static final RegistryObject<PlacementModifierType<FeatureRatePlacement>> FEATURE_RATE =
+            PLACEMENT_MODIFIERS.register("feature_rate", () -> () -> FeatureRatePlacement.CODEC);
     public static final RegistryObject<zeldaswordskills_remastered.worldgen.SmallWorldFeature> JAR_FEATURE = FEATURES.register("jars", () -> new zeldaswordskills_remastered.worldgen.SmallWorldFeature(zeldaswordskills_remastered.worldgen.SmallWorldFeature.Kind.JARS));
     public static final RegistryObject<zeldaswordskills_remastered.worldgen.SmallWorldFeature> BOMB_FLOWER_FEATURE = FEATURES.register("bomb_flowers", () -> new zeldaswordskills_remastered.worldgen.SmallWorldFeature(zeldaswordskills_remastered.worldgen.SmallWorldFeature.Kind.BOMB_FLOWERS));
     public static final RegistryObject<zeldaswordskills_remastered.worldgen.SmallWorldFeature> GOSSIP_FEATURE = FEATURES.register("gossip_stone", () -> new zeldaswordskills_remastered.worldgen.SmallWorldFeature(zeldaswordskills_remastered.worldgen.SmallWorldFeature.Kind.GOSSIP_STONE));
@@ -629,6 +635,7 @@ public final class ZSSRegistries {
         STRUCTURE_PIECES.register(modBus);
         STRUCTURE_PLACEMENTS.register(modBus);
         FEATURES.register(modBus);
+        PLACEMENT_MODIFIERS.register(modBus);
     }
 
     public static List<RegistryObject<Item>> allItems() {

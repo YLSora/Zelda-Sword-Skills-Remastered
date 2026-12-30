@@ -43,7 +43,7 @@ public final class StageNineToolItem extends Item {
     public StageNineToolItem(Kind kind, int level, Properties properties) {
         super(switch (kind) {
             case DEKU_NUT, HOOKSHOT_UPGRADE -> properties;
-            case DEKU_LEAF -> properties.durability(10);
+            case DEKU_LEAF -> properties.durability(64);
             case MEDALLION -> properties.durability(128);
             case HOOKSHOT, BOOMERANG, ROD, WHIP -> properties.durability(384);
             default -> properties.durability(256);

@@ -1,13 +1,13 @@
 package zeldaswordskills_remastered.client.screen;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import zeldaswordskills_remastered.client.MagicBarLayout;
+import zeldaswordskills_remastered.client.ServerSettings.Page;
 import zeldaswordskills_remastered.config.MagicBarDisplayMode;
 import zeldaswordskills_remastered.config.MagicBarPosition;
 import zeldaswordskills_remastered.config.MagicBarTextMode;
@@ -15,8 +15,7 @@ import zeldaswordskills_remastered.config.ZSSConfig;
 
 /**
  * Configuration screen exposed via Forge's Mods -> Config button.
- * Provides preset selection, visibility and text placement modes, scale adjustment,
- * a direct launcher into {@link MagicBarLayoutScreen}, and toggles for other client ZSS options.
+ * Magic bar controls are grouped in {@link MagicBarLayoutScreen}.
  */
 public final class ZSSConfigScreen extends Screen {
     @Nullable
@@ -32,10 +31,6 @@ public final class ZSSConfigScreen extends Screen {
     private boolean naviSilent;
     private boolean replacePickupSounds;
 
-    private Button positionButton;
-    private Button displayModeButton;
-    private Button textModeButton;
-    private ScaleSlider scaleSlider;
     private Button naviLightButton;
     private Button naviSilentButton;
     private Button pickupSoundsButton;
@@ -73,25 +68,6 @@ public final class ZSSConfigScreen extends Screen {
                 b -> openLayoutEditor()).bounds(left, y, fullWidth, 20).build());
 
         y += 24;
-        positionButton = addRenderableWidget(Button.builder(positionLabel(), b -> {
-            magicBarPosition = magicBarPosition.next();
-            positionButton.setMessage(positionLabel());
-        }).bounds(left, y, halfWidth, 20).build());
-
-        displayModeButton = addRenderableWidget(Button.builder(displayModeLabel(), b -> {
-            magicBarDisplayMode = magicBarDisplayMode.next();
-            displayModeButton.setMessage(displayModeLabel());
-        }).bounds(rightColX, y, rightColWidth, 20).build());
-
-        y += 24;
-        textModeButton = addRenderableWidget(Button.builder(textModeLabel(), b -> {
-            magicBarTextMode = magicBarTextMode.next();
-            textModeButton.setMessage(textModeLabel());
-        }).bounds(left, y, halfWidth, 20).build());
-
-        scaleSlider = addRenderableWidget(new ScaleSlider(rightColX, y, rightColWidth, 20, magicBarScale));
-
-        y += 30;
         naviLightButton = addRenderableWidget(Button.builder(booleanOption("navi_moving_light", naviMovingLight), b -> {
             naviMovingLight = !naviMovingLight;
             naviLightButton.setMessage(booleanOption("navi_moving_light", naviMovingLight));
@@ -109,9 +85,11 @@ public final class ZSSConfigScreen extends Screen {
                     pickupSoundsButton.setMessage(booleanOption("replace_pickup_sounds", replacePickupSounds));
                 }).bounds(left, y, fullWidth, 20).build());
 
-        y += 24;
-        addRenderableWidget(Button.builder(Component.translatable("screen.zeldaswordskills_remastered.structures.open"),
-                b -> minecraft.setScreen(new StructureConfigScreen(this))).bounds(left, y, fullWidth, 20).build());
+        for (Page page : Page.values()) {
+            y += 24;
+            addRenderableWidget(Button.builder(ServerConfigScreen.openLabel(page),
+                    b -> minecraft.setScreen(new ServerConfigScreen(this, page))).bounds(left, y, fullWidth, 20).build());
+        }
 
         int bottomY = Math.max(y + 30, height - 28);
         int bottomGap = 8;
@@ -161,10 +139,6 @@ public final class ZSSConfigScreen extends Screen {
     }
 
     private void refreshWidgets() {
-        if (positionButton != null) positionButton.setMessage(positionLabel());
-        if (displayModeButton != null) displayModeButton.setMessage(displayModeLabel());
-        if (textModeButton != null) textModeButton.setMessage(textModeLabel());
-        if (scaleSlider != null) scaleSlider.syncScale(magicBarScale);
         if (naviLightButton != null) naviLightButton.setMessage(booleanOption("navi_moving_light", naviMovingLight));
         if (naviSilentButton != null) naviSilentButton.setMessage(booleanOption("navi_silent", naviSilent));
         if (pickupSoundsButton != null) pickupSoundsButton.setMessage(booleanOption("replace_pickup_sounds", replacePickupSounds));
@@ -198,53 +172,8 @@ public final class ZSSConfigScreen extends Screen {
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
-    private Component positionLabel() {
-        return Component.translatable("screen.zeldaswordskills_remastered.config.magic_bar_position",
-                Component.translatable(magicBarPosition.translationKey()));
-    }
-
-    private Component displayModeLabel() {
-        return Component.translatable("screen.zeldaswordskills_remastered.config.magic_bar_display",
-                Component.translatable(magicBarDisplayMode.translationKey()));
-    }
-
-    private Component textModeLabel() {
-        return Component.translatable("screen.zeldaswordskills_remastered.config.magic_bar_text",
-                Component.translatable(magicBarTextMode.translationKey()));
-    }
-
     private static Component booleanOption(String key, boolean enabled) {
         return Component.translatable("screen.zeldaswordskills_remastered.config." + key,
                 enabled ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
-    }
-
-    private final class ScaleSlider extends AbstractSliderButton {
-        private ScaleSlider(int x, int y, int width, int height, double initialScale) {
-            super(x, y, width, height, Component.empty(), toNormalized(initialScale));
-            updateMessage();
-        }
-
-        private static double toNormalized(double scale) {
-            double clamped = MagicBarLayout.clampScale(scale);
-            return (clamped - MagicBarLayout.MIN_SCALE) / (MagicBarLayout.MAX_SCALE - MagicBarLayout.MIN_SCALE);
-        }
-
-        private void syncScale(double scale) {
-            this.value = toNormalized(scale);
-            updateMessage();
-        }
-
-        @Override
-        protected void updateMessage() {
-            setMessage(Component.translatable("screen.zeldaswordskills_remastered.config.magic_bar_scale",
-                    Math.round(magicBarScale * 100.0D)));
-        }
-
-        @Override
-        protected void applyValue() {
-            double raw = MagicBarLayout.MIN_SCALE + this.value * (MagicBarLayout.MAX_SCALE - MagicBarLayout.MIN_SCALE);
-            magicBarScale = Math.round(raw * 20.0D) / 20.0D;
-            updateMessage();
-        }
     }
 }

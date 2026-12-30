@@ -2,6 +2,7 @@ package zeldaswordskills_remastered.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
@@ -78,10 +79,24 @@ public final class CreatureSpawnRules {
         if (!server.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) return false;
         if (type.getCategory() == MobCategory.MONSTER && !naturalMonstersAllowed(server)) return false;
         if (type.getCategory() == MobCategory.MONSTER && server.isDay()) return false;
+        int rate = naturalRateTenths(type, server.getGameTime());
+        if (rate == 0) return false;
         if (type == ZSSRegistries.SKULLTULA_GOLD.get() && random.nextInt(GOLD_SKULLTULA_CHANCE) != 0) return false;
         if (type == ZSSRegistries.DARKNUT_MIGHTY.get() && random.nextInt(MIGHTY_DARKNUT_CHANCE) != 0) return false;
-        if (type == ZSSRegistries.FAIRY.get() && random.nextInt(FAIRY_CHANCE) != 0) return false;
+        // Vanilla places fairies independently. The custom monster pool already applied its own rates.
+        if (type == ZSSRegistries.FAIRY.get()) {
+            if (rate == 10 ? random.nextInt(FAIRY_CHANCE) != 0 : random.nextInt(FAIRY_CHANCE * 10) >= rate) return false;
+        }
         return Mob.checkMobSpawnRules(type, level, reason, pos, random);
+    }
+
+    /** Game time is shared across dimensions and unaffected by sleep or /time set. */
+    public static int naturalRateTenths(EntityType<?> type, long gameTime) {
+        var config = ZSSConfig.SERVER;
+        if (isDarknut(type) && gameTime < config.darknutGraceDays.get() * 24000L) return 0;
+        if (isWizzrobe(type) && gameTime < config.wizzrobeGraceDays.get() * 24000L) return 0;
+        String id = BuiltInRegistries.ENTITY_TYPE.getKey(type).getPath();
+        return (int) Math.round(config.mobMultipliers.get(id).get().doubleValue() * 10);
     }
 
     public static boolean naturalMonstersAllowed(ServerLevel level) {
@@ -136,6 +151,11 @@ public final class CreatureSpawnRules {
 
     private static boolean isDarknut(EntityType<?> type) {
         return type == ZSSRegistries.DARKNUT.get() || type == ZSSRegistries.DARKNUT_MIGHTY.get();
+    }
+
+    private static boolean isWizzrobe(EntityType<?> type) {
+        return type == ZSSRegistries.WIZZROBE.get() || type == ZSSRegistries.WIZZROBE_ICE.get()
+                || type == ZSSRegistries.WIZZROBE_LIGHTNING.get() || type == ZSSRegistries.WIZZROBE_WIND.get();
     }
 
     private static boolean isSkulltula(EntityType<?> type) {

@@ -152,8 +152,8 @@ public final class TempleSettingsGameTests {
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
     public static void namedVillagersConvertWithoutBypassingSpecialConditions(GameTestHelper helper) {
         var pos = helper.absolutePos(new BlockPos(2, 1, 2));
-        for (String name : new String[]{"Biggoron", "Zelda", "Barnes", "大哥隆", "塞尔达公主", "巴恩斯",
-                "BIGGORON", "princess zELDa", "barnes", "Orca", "奥卡", "Happy Mask Salesman", "面具商人", "Impa"}) {
+        for (String name : new String[]{"Biggoron", "Darunia", "Zelda", "Barnes", "大哥隆", "达鲁尼亚", "塞尔达公主", "巴恩斯",
+                "BIGGORON", "dArUnIa", "princess zELDa", "barnes", "Orca", "奥卡", "Happy Mask Salesman", "面具商人", "Impa"}) {
             var villager = EntityType.VILLAGER.create(helper.getLevel());
             villager.moveTo(Vec3.atCenterOf(pos));
             villager.setCustomName(Component.literal(name));

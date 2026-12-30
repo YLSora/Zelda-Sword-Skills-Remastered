@@ -1017,10 +1017,6 @@ public final class ZSSDataGenerators {
                 Map.entry("config.zeldaswordskills_remastered.magic_bar_text.above", "上方"),
                 Map.entry("screen.zeldaswordskills_remastered.config.title", "塞尔达剑技 设置"),
                 Map.entry("screen.zeldaswordskills_remastered.config.edit_magic_bar", "拖动调整魔力条位置与大小..."),
-                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_position", "魔力条位置：%s"),
-                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_display", "魔力条显示：%s"),
-                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_text", "魔力文字：显示（%s）"),
-                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_scale", "魔力条缩放：%s%%"),
                 Map.entry("screen.zeldaswordskills_remastered.config.navi_moving_light", "娜薇移动光源：%s"),
                 Map.entry("screen.zeldaswordskills_remastered.config.navi_silent", "静音娜薇：%s"),
                 Map.entry("screen.zeldaswordskills_remastered.config.replace_pickup_sounds", "替换物品拾取音效：%s"),
@@ -1049,10 +1045,6 @@ public final class ZSSDataGenerators {
                 Map.entry("config.zeldaswordskills_remastered.magic_bar_text.above", "Above"),
                 Map.entry("screen.zeldaswordskills_remastered.config.title", "Zelda Sword Skills Settings"),
                 Map.entry("screen.zeldaswordskills_remastered.config.edit_magic_bar", "Edit Magic Bar Position & Size..."),
-                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_position", "Position: %s"),
-                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_display", "Display: %s"),
-                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_text", "Magic Text: %s"),
-                Map.entry("screen.zeldaswordskills_remastered.config.magic_bar_scale", "Bar Scale: %s%%"),
                 Map.entry("screen.zeldaswordskills_remastered.config.navi_moving_light", "Navi Moving Light: %s"),
                 Map.entry("screen.zeldaswordskills_remastered.config.navi_silent", "Silence Navi: %s"),
                 Map.entry("screen.zeldaswordskills_remastered.config.replace_pickup_sounds", "ZSS Pickup Sounds: %s"),
@@ -1085,6 +1077,11 @@ public final class ZSSDataGenerators {
         provider.add(key + "castle_hint", chinese
                 ? "每个世界最多生成一座王族城堡。关闭后保留已生成的城堡。"
                 : "At most one royal castle can generate per world. Turning this off keeps existing castles.");
+        provider.add(key + "overall", chinese ? "总体生成倍率" : "Overall Generation Rate");
+        provider.add(key + "overall_custom", chinese ? "总体生成倍率  自定义" : "Overall Generation Rate  Custom");
+        provider.add(key + "overall_hint", chinese
+                ? "拖动可将下方所有结构设为同一倍率，之后仍可单独调整。"
+                : "Drag to set all structures below to the same rate. You can still adjust each one separately.");
         provider.add(key + "rate", "%s  %s×");
         provider.add(key + "rate_hint", chinese
                 ? "%s · %s\n0.0× 停止生成，1.0× 使用默认频率。实际数量受群系和地形影响。\n拖动滑块或按左右方向键调整。"
@@ -1106,6 +1103,63 @@ public final class ZSSDataGenerators {
         provider.add(key + "magma_vault", chinese ? "震地与熔岩密室" : "Magma Vault");
         provider.add(key + "fairy_pool", chinese ? "妖精池" : "Fairy Pool");
         provider.add(key + "fairy_root", chinese ? "精灵树根" : "Fairy Root");
+
+        provider.add(key + "features.open", chinese ? "小型世界生成..." : "World Features...");
+        provider.add(key + "features.title", chinese ? "小型世界生成" : "World Features");
+        provider.add(key + "features.current", chinese ? "当前存档 · 仅影响新生成的区块" : "Current world · New chunks only");
+        provider.add(key + "features.water", chinese ? "水下陶罐 %s" : "Underwater Jars %s");
+        provider.add(key + "features.limit", chinese ? "每簇陶罐上限 %s" : "Jars per Cluster %s");
+        provider.add(key + "features.water_hint", chinese
+                ? "允许陶罐自然生成在水中。"
+                : "Allow jars to generate in water.");
+        provider.add(key + "features.limit_hint", chinese
+                ? "限制每簇自然生成的陶罐数量。地形可能使实际数量更少。"
+                : "Limit the number of jars in each cluster. Terrain may leave room for fewer jars.");
+        provider.add(key + "features.rate_hint", chinese
+                ? "仅影响新区块中的自然装饰，不影响地牢内部。\n0.0× 停止生成，1.0× 使用默认频率。"
+                : "Affects natural features in new chunks only. Dungeon interiors are unaffected.\n0.0× disables generation. 1.0× uses the default rate.");
+        provider.add(key + "features.overall_hint", chinese
+                ? "拖动可统一设置全部 7 项生成倍率。每簇陶罐上限单独设置。"
+                : "Drag to set all 7 generation rates. The jar limit per cluster stays unchanged.");
+        provider.add(key + "features.surface_jars", chinese ? "地表陶罐" : "Surface Jars");
+        provider.add(key + "features.underground_jars", chinese ? "地下陶罐" : "Underground Jars");
+        provider.add(key + "features.nether_jars", chinese ? "下界陶罐" : "Nether Jars");
+        provider.add(key + "features.surface_bomb_flowers", chinese ? "地表炸弹花" : "Surface Bomb Flowers");
+        provider.add(key + "features.underground_bomb_flowers", chinese ? "地下炸弹花" : "Cave Bomb Flowers");
+        provider.add(key + "features.gossip_stone", chinese ? "流言石" : "Gossip Stones");
+        provider.add(key + "features.song_pillar", chinese ? "乐曲石柱（含残柱）" : "Song & Broken Pillars");
+
+        provider.add(key + "mobs.open", chinese ? "生物生成..." : "Mob Spawning...");
+        provider.add(key + "mobs.title", chinese ? "生物生成" : "Mob Spawning");
+        provider.add(key + "mobs.current", chinese ? "当前存档 · 仅影响之后的自然生成" : "Current world · Future natural spawns only");
+        provider.add(key + "mobs.enabled", chinese ? "怪物自然生成 %s" : "Monster Spawns %s");
+        provider.add(key + "mobs.enabled_hint", chinese
+                ? "控制本模组怪物的自然生成，仍受原版生物生成规则限制。妖精和地牢内的怪物不受此开关影响。"
+                : "Natural monster spawns also require the doMobSpawning game rule. This switch leaves fairies and dungeon encounters unchanged.");
+        provider.add(key + "mobs.darknut", chinese ? "黑甲武士保护期 %s 天" : "Darknut Delay %s d");
+        provider.add(key + "mobs.wizzrobe", chinese ? "巫师袍怪保护期 %s 天" : "Wizzrobe Delay %s d");
+        provider.add(key + "mobs.grace_hint", chinese
+                ? "从世界创建时起算，保护期内该类怪物不会自然生成。每天 24000 tick，跳过夜晚不会加速。设为 0 天可关闭保护期。"
+                : "Delay natural spawns from the start of the world. Each day lasts 24,000 ticks. Skipping nights does not shorten the delay. Set to 0 to disable.");
+        provider.add(key + "mobs.rate_hint", chinese
+                ? "仅影响自然生成。0.0× 停止生成，1.0× 使用默认频率。"
+                : "Natural spawns only. 0.0× disables spawning. 1.0× uses the default rate.");
+        provider.add(key + "mobs.fairy_hint", chinese
+                ? "仅调整野生妖精的自然生成概率。怪物自然生成开关不影响妖精，流言石召唤的妖精也不受此倍率影响。"
+                : "Adjust the chance of wild fairies spawning, independently of the monster switch. Fairies summoned by Gossip Stones are unaffected.");
+        provider.add(key + "mobs.overall_hint", chinese
+                ? "拖动可统一设置两页的全部生物生成倍率，包括妖精。"
+                : "Drag to set all spawn rates on both pages, including fairies.");
+        provider.add(key + "mobs.page", "%s / %s");
+
+        provider.add(key + "gear.open", chinese ? "初始装备..." : "Starting Gear...");
+        provider.add(key + "gear.title", chinese ? "初始装备" : "Starting Gear");
+        provider.add(key + "gear.current", chinese ? "当前存档 · 仅在玩家首次加入时发放" : "Current world · First join only");
+        provider.add(key + "gear.house", chinese ? "林克的家 %s" : "Link's House %s");
+        provider.add(key + "gear.orb", chinese ? "基础剑技技能球 %s" : "Basic Sword Skill Orb %s");
+        provider.add(key + "gear.hint", chinese
+                ? "仅在玩家首次加入世界时发放。当时若已关闭，之后开启也不会补发。"
+                : "Given only when a player first joins the world. Enabling this later does not grant missed items.");
     }
 
     private static void addCreativeTabs(LanguageProvider provider, Map<String, String> names) {

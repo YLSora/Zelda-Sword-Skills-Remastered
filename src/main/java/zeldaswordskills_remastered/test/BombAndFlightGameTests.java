@@ -173,7 +173,7 @@ public final class BombAndFlightGameTests {
         player.getInventory().setItem(2, feather);
         player.setOnGround(true);
         for (int i = 0; i < 20; i++) player.getInventory().tick();
-        helper.assertTrue(leaf.getMaxDamage() == 10 && leaf.getDamageValue() == 0
+        helper.assertTrue(leaf.getMaxDamage() == 64 && leaf.getDamageValue() == 0
                 && !player.hasEffect(MobEffects.JUMP) && !player.hasEffect(MobEffects.SLOW_FALLING),
                 "Leaf wore out on land or backpack items granted effects");
         ZSSCapabilities.get(player).orElseThrow(IllegalStateException::new).setMagic(0, 10);

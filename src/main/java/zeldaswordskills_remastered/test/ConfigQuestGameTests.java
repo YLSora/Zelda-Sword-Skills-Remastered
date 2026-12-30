@@ -163,35 +163,46 @@ public final class ConfigQuestGameTests {
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssConfigQuest")
     public static void startingKitIsConfiguredAndProcessedOnce(GameTestHelper helper) {
-        boolean previous = ZSSConfig.SERVER.giveStartingItems.get();
+        var config = ZSSConfig.SERVER;
+        boolean oldHouse = config.giveLinksHouse.get(), oldOrb = config.giveBasicSwordOrb.get();
         try {
-            for (boolean enabled : new boolean[]{false, true}) {
-                ZSSConfig.SERVER.giveStartingItems.set(enabled);
+            for (int mask = 0; mask < 4; mask++) {
+                int houseCount = mask & 1, orbCount = mask >> 1;
+                config.giveLinksHouse.set(houseCount == 1);
+                config.giveBasicSwordOrb.set(orbCount == 1);
                 FakePlayer player = player(helper);
                 ZSSPlayerData data = data(player);
                 AcquisitionService.initializePlayer(player, data);
-                int expected = enabled ? 1 : 0;
-                helper.assertTrue(count(player, "links_house") == expected && count(player, "skill_orb") == expected,
-                        "Starting kit did not honor its switch or item counts");
-                if (enabled) {
+                helper.assertTrue(count(player, "links_house") == houseCount && count(player, "skill_orb") == orbCount,
+                        "Starting kit did not honor its independent settings for combination " + mask);
+                if (orbCount == 1) {
                     ItemStack orb = player.getInventory().items.stream()
                             .filter(stack -> stack.is(ZSSRegistries.getItem("skill_orb"))).findFirst().orElseThrow();
                     helper.assertTrue(orb.hasTag() && ZSSContentIds.SWORD_BASIC.toString().equals(
                             orb.getTag().getString(ProgressionItem.SKILL_TAG)), "Starting orb is not Basic Sword Skill");
                 }
-                ZSSConfig.SERVER.giveStartingItems.set(true);
+                config.giveLinksHouse.set(true);
+                config.giveBasicSwordOrb.set(true);
                 ZSSPlayerData reloaded = new ZSSPlayerData();
                 reloaded.load(data.save());
                 reloaded.resetLearnedSkills();
                 AcquisitionService.initializePlayer(player, reloaded);
                 AcquisitionService.initializePlayer(player, reloaded);
-                helper.assertTrue(reloaded.receivedStartingGear() && count(player, "links_house") == expected
-                                && count(player, "skill_orb") == expected,
-                        "Reload, respawn or enabling the switch repeated a processed starting kit");
+                helper.assertTrue(reloaded.receivedStartingGear() && count(player, "links_house") == houseCount
+                                && count(player, "skill_orb") == orbCount,
+                        "Reload, respawn or enabling an item repeated a processed starting kit");
             }
         } finally {
-            ZSSConfig.SERVER.giveStartingItems.set(previous);
+            config.giveLinksHouse.set(oldHouse);
+            config.giveBasicSwordOrb.set(oldOrb);
         }
+        CommentedConfig old = CommentedConfig.inMemory();
+        old.set("player.giveStartingItems", false);
+        ZSSConfig.SERVER_SPEC.correct(old);
+        helper.assertTrue(Boolean.FALSE.equals(old.get("player.giveLinksHouse"))
+                        && Boolean.FALSE.equals(old.get("player.giveBasicSwordOrb"))
+                        && !old.contains("player.giveStartingItems"),
+                "An old disabled kit must migrate to two disabled items");
         helper.succeed();
     }
 

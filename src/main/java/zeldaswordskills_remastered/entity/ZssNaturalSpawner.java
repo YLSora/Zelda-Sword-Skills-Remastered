@@ -3,6 +3,7 @@ package zeldaswordskills_remastered.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
@@ -16,6 +17,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.registries.RegistryObject;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** A small, capped ZSS spawn distribution that does not compete for vanilla monster spawn selections. */
@@ -67,45 +69,66 @@ public final class ZssNaturalSpawner {
                         player.getBoundingBox().inflate(LOCAL_CAP_RADIUS),
                         creature -> independentlySpawns(creature.getType())).size();
                 if (nearby >= LOCAL_CAP) continue;
-                trySpawnGroup(level, player.blockPosition(), LOCAL_CAP - nearby, level.random);
+                int remaining = LOCAL_CAP - nearby;
+                for (var group : selectGroups(level, player.blockPosition(), level.random)) {
+                    remaining -= trySpawnGroup(level, player.blockPosition(), group, remaining, level.random);
+                    if (remaining == 0) break;
+                }
             }
         }
     }
 
-    private static void trySpawnGroup(net.minecraft.server.level.ServerLevel level, BlockPos playerPos,
-                                      int remainingCapacity, RandomSource random) {
-        Holder<Biome> playerBiome = level.getBiome(playerPos);
-        SpawnEntry selected = select(level, playerPos, playerBiome, random);
-        if (selected == null) return;
+    private static int trySpawnGroup(ServerLevel level, BlockPos playerPos, SpawnEntry selected,
+                                     int remainingCapacity, RandomSource random) {
         // Default chicken jockey rate without nearby chickens: baby * failed mount search * new chicken.
         if ((selected.type() == ZSSRegistries.DARKNUT || selected.type() == ZSSRegistries.DARKNUT_MIGHTY)
-                && random.nextFloat() >= 0.05F * 0.95F * 0.05F) return;
+                && random.nextFloat() >= 0.05F * 0.95F * 0.05F) return 0;
         int count = Math.min(remainingCapacity, Mth.nextInt(random, selected.minCount(), selected.maxCount()));
+        int spawned = 0;
         for (int index = 0; index < count; index++) {
             BlockPos pos = findPosition(level, playerPos, selected.type().get(), random);
-            if (pos != null) spawn(level, selected.type().get(), pos, random);
+            if (pos != null && spawn(level, selected.type().get(), pos, random)) spawned++;
         }
+        return spawned;
     }
 
-    private static SpawnEntry select(net.minecraft.server.level.ServerLevel level, BlockPos playerPos,
-                                     Holder<Biome> biome, RandomSource random) {
-        int total = 0;
-        for (SpawnEntry entry : ENTRIES) {
-            if (CreatureSpawnRules.matchesNaturalHabitat(entry.type().get(), level, playerPos)) {
-                total += spawnWeight(entry.type().get(), biome);
+    /** Scale the number of attempts as well as the selection odds, so uniform multipliers still matter. */
+    public static List<SpawnEntry> selectGroups(ServerLevel level, BlockPos playerPos, RandomSource random) {
+        Holder<Biome> biome = level.getBiome(playerPos);
+        int[] weights = new int[ENTRIES.size()];
+        int base = 0, scaled = 0;
+        boolean defaults = true;
+        for (int i = 0; i < ENTRIES.size(); i++) {
+            var type = ENTRIES.get(i).type().get();
+            if (!CreatureSpawnRules.matchesNaturalHabitat(type, level, playerPos)) continue;
+            int weight = spawnWeight(type, biome);
+            int rate = CreatureSpawnRules.naturalRateTenths(type, level.getGameTime());
+            defaults &= rate == 10;
+            base += weight;
+            weights[i] = weight * rate;
+            scaled += weights[i];
+        }
+        if (scaled == 0) return List.of();
+        int denominator = base * 10;
+        int attempts = scaled / denominator;
+        int remainder = scaled % denominator;
+        if (remainder > 0 && random.nextInt(denominator) < remainder) attempts++;
+        var groups = new ArrayList<SpawnEntry>(attempts);
+        for (int group = 0; group < attempts; group++) {
+            // Keep the original random sequence at 1.0x, including for rare weight-one monsters.
+            int roll = defaults ? random.nextInt(base) * 10 : random.nextInt(scaled);
+            for (int i = 0; i < weights.length; i++) {
+                roll -= weights[i];
+                if (roll < 0) {
+                    groups.add(ENTRIES.get(i));
+                    break;
+                }
             }
         }
-        if (total == 0) return null;
-        int roll = random.nextInt(total);
-        for (SpawnEntry entry : ENTRIES) {
-            if (!CreatureSpawnRules.matchesNaturalHabitat(entry.type().get(), level, playerPos)) continue;
-            roll -= spawnWeight(entry.type().get(), biome);
-            if (roll < 0) return entry;
-        }
-        return null;
+        return groups;
     }
 
-    private static BlockPos findPosition(net.minecraft.server.level.ServerLevel level, BlockPos playerPos,
+    private static BlockPos findPosition(ServerLevel level, BlockPos playerPos,
                                          EntityType<? extends LegacyCreature> type, RandomSource random) {
         for (int attempt = 0; attempt < POSITION_ATTEMPTS; attempt++) {
             double angle = random.nextDouble() * Mth.TWO_PI;
@@ -126,7 +149,7 @@ public final class ZssNaturalSpawner {
         return null;
     }
 
-    private static BlockPos findWater(net.minecraft.server.level.ServerLevel level, int x, int z, int playerY) {
+    private static BlockPos findWater(ServerLevel level, int x, int z, int playerY) {
         int top = Math.min(level.getMaxBuildHeight() - 2, playerY + 8);
         int bottom = Math.max(level.getMinBuildHeight() + 1, playerY - 32);
         for (int y = top; y >= bottom; y--) {
@@ -136,7 +159,7 @@ public final class ZssNaturalSpawner {
         return null;
     }
 
-    private static BlockPos findGround(net.minecraft.server.level.ServerLevel level, int x, int z, int playerY,
+    private static BlockPos findGround(ServerLevel level, int x, int z, int playerY,
                                        boolean deep, RandomSource random) {
         int top = deep ? CreatureSpawnRules.DEEP_CAVE_MAX_Y
                 : Math.min(level.getMaxBuildHeight() - 3, playerY + 12);
@@ -152,7 +175,7 @@ public final class ZssNaturalSpawner {
         return null;
     }
 
-    private static boolean spawn(net.minecraft.server.level.ServerLevel level,
+    private static boolean spawn(ServerLevel level,
                                  EntityType<? extends LegacyCreature> type, BlockPos pos, RandomSource random) {
         LegacyCreature creature = type.create(level);
         if (creature == null) return false;
@@ -186,5 +209,5 @@ public final class ZssNaturalSpawner {
         return new SpawnEntry(type, weight, minCount, maxCount);
     }
 
-    private record SpawnEntry(RegistryObject<EntityType<LegacyCreature>> type, int weight, int minCount, int maxCount) {}
+    public record SpawnEntry(RegistryObject<EntityType<LegacyCreature>> type, int weight, int minCount, int maxCount) {}
 }

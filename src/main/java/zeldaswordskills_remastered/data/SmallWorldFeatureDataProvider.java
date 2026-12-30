@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
+import zeldaswordskills_remastered.registry.ZSSRegistries;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +37,10 @@ public final class SmallWorldFeatureDataProvider implements DataProvider {
     private void placed(CachedOutput cache,List<CompletableFuture<?>> writes,String name,String feature,int rarity,boolean underground,boolean nether) {
         JsonObject placed=new JsonObject();placed.addProperty("feature",DungeonLootTables.id(feature).toString());
         JsonArray placements=new JsonArray();
+        JsonObject rate = new JsonObject();
+        rate.addProperty("type", ZSSRegistries.FEATURE_RATE.getId().toString());
+        rate.addProperty("feature", name);
+        placements.add(rate);
         JsonObject frequency=new JsonObject();frequency.addProperty("type","minecraft:rarity_filter");frequency.addProperty("chance",rarity);placements.add(frequency);
         JsonObject square=new JsonObject();square.addProperty("type","minecraft:in_square");placements.add(square);
         JsonObject height=new JsonObject();

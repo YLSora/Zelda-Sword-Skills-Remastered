@@ -590,7 +590,7 @@ public final class QuestService {
         ZSSCapabilities.get(player).ifPresent(data -> {
             if (data.healedNpcs().contains(npc.getUUID())) {
                 tell(player, "darunia.thanks");
-            } else if (strength < 5) {
+            } else if (strength < 1) {
                 tell(player, "darunia.weak");
             } else if (data.markNpcHealed(npc.getUUID())) {
                 give(player, stack("silver_gauntlets", 1));
@@ -799,7 +799,7 @@ public final class QuestService {
     public static void convertNamedVillager(Villager villager) {
         if (villager.isBaby() || !villager.hasCustomName() || villager.isRemoved()) return;
         net.minecraft.world.entity.EntityType<QuestNpc> type = switch (npcName(villager)) {
-            case "biggoron" -> ZSSRegistries.GORON.get();
+            case "biggoron", "darunia" -> ZSSRegistries.GORON.get();
             case "zelda" -> ZSSRegistries.ZELDA.get();
             case "barnes" -> ZSSRegistries.BARNES.get();
             // The Mask Salesman and Orca still require their quest-item interactions.

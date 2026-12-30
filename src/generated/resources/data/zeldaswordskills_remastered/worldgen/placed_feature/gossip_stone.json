@@ -2,6 +2,10 @@
   "feature": "zeldaswordskills_remastered:gossip_stone",
   "placement": [
     {
+      "type": "zeldaswordskills_remastered:feature_rate",
+      "feature": "gossip_stone"
+    },
+    {
       "type": "minecraft:rarity_filter",
       "chance": 64
     },

@@ -668,7 +668,12 @@ public final class DungeonStructureDataProvider implements DataProvider {
                 blockList.add(block);
             }
             ListTag palette = new ListTag();
-            paletteIds.keySet().forEach(state -> palette.add(NbtUtils.writeBlockState(state)));
+            paletteIds.keySet().forEach(state -> {
+                CompoundTag entry = NbtUtils.writeBlockState(state);
+                // Preserve existing templates, which omit the default dry state of jars.
+                if (state == ZSSRegistries.CERAMIC_JAR.get().defaultBlockState()) entry.remove("Properties");
+                palette.add(entry);
+            });
             root.put("palette", palette);
             root.put("blocks", blockList);
             return NbtUtils.addCurrentDataVersion(root);
