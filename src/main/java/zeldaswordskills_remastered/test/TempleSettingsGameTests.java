@@ -12,16 +12,20 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
 import zeldaswordskills_remastered.block.LockedChestBlock;
+import zeldaswordskills_remastered.block.entity.StageNineBlockEntities.Storage;
 import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.data.DungeonLootTables;
 import zeldaswordskills_remastered.entity.npc.QuestNpc;
@@ -34,6 +38,26 @@ import zeldaswordskills_remastered.worldgen.DungeonType;
 @GameTestHolder(ZeldaSwordSkills_Remastered.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class TempleSettingsGameTests {
+    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
+    public static void hopperCannotLootLockedChest(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        var chest = ZSSRegistries.CHEST_LOCKED.get().defaultBlockState();
+        level.setBlockAndUpdate(pos.below(), Blocks.HOPPER.defaultBlockState());
+        level.setBlockAndUpdate(pos, chest);
+        var hopper = (HopperBlockEntity) level.getBlockEntity(pos.below());
+        var storage = (Storage) level.getBlockEntity(pos);
+        storage.setLootTable(DungeonLootTables.FAIRY_POOL, 1234L);
+        var handler = storage.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.DOWN).orElseThrow(IllegalStateException::new);
+        helper.assertTrue(handler.getSlots() == 0 && !HopperBlockEntity.suckInItems(level, hopper)
+                        && hopper.isEmpty() && storage.saveWithoutMetadata().contains("LootTable"),
+                "A locked chest exposed or generated its loot before unlocking");
+        level.setBlockAndUpdate(pos, chest.setValue(LockedChestBlock.UNLOCKED, true));
+        helper.assertTrue(handler.getSlots() == 27 && HopperBlockEntity.suckInItems(level, hopper) && !hopper.isEmpty(),
+                "Hopper could not extract after the chest was unlocked");
+        helper.succeed();
+    }
+
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
     public static void warpStonesAreUnbreakableAndDropNothing(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -54,14 +78,20 @@ public final class TempleSettingsGameTests {
         var pos = helper.absolutePos(new BlockPos(2, 1, 2));
         var chest = ZSSRegistries.CHEST_LOCKED.get();
         var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+        level.setBlockAndUpdate(pos, chest.defaultBlockState());
+        helper.assertTrue(level.getBlockState(pos).getDestroyProgress(player, level, pos) == 0.0F,
+                "Locked chest must remain unmineable before unlocking");
+        for (String id : new String[]{"big_key", "dungeon_key"}) {
+            var wrongKey = ZSSRegistries.getItem(id);
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(wrongKey));
+            chest.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
+            helper.assertTrue(!level.getBlockState(pos).getValue(LockedChestBlock.UNLOCKED)
+                    && player.getMainHandItem().is(wrongKey) && player.getMainHandItem().getCount() == 1,
+                    id + " unlocked chest or was consumed");
+        }
         for (String keyId : new String[]{"small_key", "skeleton_key"}) for (var hand : InteractionHand.values()) {
             level.setBlockAndUpdate(pos, chest.defaultBlockState());
             player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
-            var wrong = new ItemStack(ZSSRegistries.getItem("big_key"));
-            player.setItemInHand(InteractionHand.MAIN_HAND, wrong);
-            chest.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
-            helper.assertTrue(!level.getBlockState(pos).getValue(LockedChestBlock.UNLOCKED)
-                    && wrong.getCount() == 1, "Wrong key unlocked chest or was consumed");
             var key = new ItemStack(ZSSRegistries.getItem(keyId), 2);
             player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
             player.setItemInHand(hand, key);
@@ -71,6 +101,24 @@ public final class TempleSettingsGameTests {
             chest.use(level.getBlockState(pos), level, pos, player, hand, hit);
             helper.assertTrue(key.getCount() == 1, "Already unlocked chest consumed a second " + keyId);
         }
+        var single = new ItemStack(ZSSRegistries.getItem("small_key"));
+        level.setBlockAndUpdate(pos, chest.defaultBlockState());
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        player.setItemInHand(InteractionHand.MAIN_HAND, single);
+        player.setShiftKeyDown(true);
+        helper.assertTrue(single.doesSneakBypassUse(level, pos, player), "Small Key cannot unlock a chest while sneaking");
+        chest.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
+        helper.assertTrue(player.getMainHandItem().isEmpty() && level.getBlockState(pos).getValue(LockedChestBlock.UNLOCKED)
+                        && level.getBlockState(pos).getDestroyProgress(player, level, pos) > 0.0F,
+                "Last Small Key must clear the hand and make the chest breakable");
+
+        // Minecraft dispatches the main hand first, even when only the off hand has a key.
+        level.setBlockAndUpdate(pos, chest.defaultBlockState());
+        player.setShiftKeyDown(false);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(ZSSRegistries.getItem("small_key"), 2));
+        chest.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
+        helper.assertTrue(level.getBlockState(pos).getValue(LockedChestBlock.UNLOCKED) && player.getOffhandItem().getCount() == 1,
+                "Main-hand interaction must spend one Small Key in the off hand");
         helper.succeed();
     }
 

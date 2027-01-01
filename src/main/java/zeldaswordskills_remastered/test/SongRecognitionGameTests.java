@@ -86,13 +86,12 @@ public final class SongRecognitionGameTests {
             SongService.setFreePlay(player, data, true);
             helper.assertTrue(!data.songState().open() && !data.songState().freePlay(),
                     "Mode switch reopened a session completed immediately by a recognized song");
-            SongService.cancel(player, data);
-            SongService.setFreePlay(player, data, true);
-            helper.assertTrue(!data.songState().open() && !data.songState().freePlay(),
-                    "Mode switch reopened a closed session");
             SongService.begin(player, data, false);
             helper.assertTrue(!data.songState().freePlay(), "New session did not default to recognition");
             SongService.cancel(player, data);
+            SongService.setFreePlay(player, data, true);
+            helper.assertTrue(!data.songState().open() && !data.songState().freePlay(),
+                    "Mode switch reopened a cancelled session");
             helper.succeed();
         });
     }
@@ -160,7 +159,6 @@ public final class SongRecognitionGameTests {
                     helper.assertTrue(melody.getKey().equals(data.songState().lastCompletedSong())
                                     && !data.songState().open(),
                             "Pitch adjustment changed immediate recognition: " + melody.getKey());
-                    SongService.cancel(player, data);
                 }
             }
         } finally {
@@ -213,26 +211,6 @@ public final class SongRecognitionGameTests {
     }
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", timeoutTicks = 100)
-    public static void batchedMelodyCompletesItsEffectWithoutRecognitionTimeout(GameTestHelper helper) {
-        FakePlayer player = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "[ZSS_Song_Effect]"));
-        var position = helper.absolutePos(new net.minecraft.core.BlockPos(1, 1, 1));
-        player.setPos(position.getX() + 0.5D, position.getY(), position.getZ() + 0.5D);
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.OCARINA_OF_TIME.get()));
-        player.setHealth(player.getMaxHealth() - 5.0F);
-        ZSSPlayerData data = new ZSSPlayerData();
-        data.learnSong(ZSSContentIds.HEALING);
-        var song = SongCatalog.get(ZSSContentIds.HEALING).orElseThrow();
-        SongService.begin(player, data, false);
-        song.notes().forEach(note -> SongService.note(player, data, note, 0));
-        helper.assertTrue(player.getHealth() == player.getMaxHealth()
-                        && data.healingCooldownUntil() > player.level().getGameTime()
-                        && !data.songState().open()
-                        && song.id().equals(data.songState().lastCompletedSong()),
-                "Batched melody did not immediately complete its healing effect and cooldown");
-        helper.succeed();
-    }
-
-    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", timeoutTicks = 100)
     public static void unlearnedTimeoutRetryAndCancelRemainEnforced(GameTestHelper helper) {
         FakePlayer player = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "[ZSS_Song_Retry]"));
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.OCARINA_OF_TIME.get()));
@@ -240,7 +218,9 @@ public final class SongRecognitionGameTests {
         List<SongNote> notes = SongCatalog.get(ZSSContentIds.HEALING).orElseThrow().notes();
         SongService.begin(player, data, false);
         notes.forEach(note -> SongService.note(player, data, note, 0));
-        helper.assertTrue(data.songState().matchedSong() == null, "Unlearned melody was accepted");
+        helper.assertTrue(data.songState().open() && data.songState().lastCompletedSong() == null
+                        && data.songState().recognitionDeadline() == player.level().getGameTime() + SongService.RECOGNITION_TICKS,
+                "An unlearned melody must remain open until the recognition timeout");
         helper.runAtTickTime(SongService.RECOGNITION_TICKS + 1L, () -> {
             SongService.tick(player, data);
             helper.assertTrue(data.songState().open() && data.songState().notes().isEmpty()
@@ -254,10 +234,16 @@ public final class SongRecognitionGameTests {
             SongService.note(player, data, SongNote.D1, 0);
             helper.assertTrue(!data.songState().open() && data.songState().notes().isEmpty(),
                     "Completed session accepted more input");
+            SongService.begin(player, data, false);
+            SongService.note(player, data, notes.get(0), 0);
+            helper.assertTrue(data.songState().open() && data.songState().notes().equals(notes.subList(0, 1)),
+                    "No unfinished melody to cancel");
             SongService.cancel(player, data);
-            notes.forEach(note -> SongService.note(player, data, note, 0));
-            helper.assertTrue(!data.songState().open() && data.songState().notes().isEmpty(),
-                    "Cancelled session accepted more input");
+            notes.subList(1, notes.size()).forEach(note -> SongService.note(player, data, note, 0));
+            helper.assertTrue(!data.songState().open() && data.songState().notes().isEmpty()
+                            && data.songState().hudNotes().isEmpty() && data.songState().lastCompletedSong() == null
+                            && data.songState().recognitionDeadline() == 0L,
+                    "Cancelled session retained its melody or accepted more input");
             helper.succeed();
         });
     }
@@ -401,42 +387,40 @@ public final class SongRecognitionGameTests {
         Map<ResourceLocation, List<SongNote>> melodies = new LinkedHashMap<>();
         SongCatalog.all().forEach((id, song) -> melodies.put(id, song.notes()));
         melodies.put(ZSSContentIds.SCARECROW, CUSTOM_MELODY);
-        List<String> failures = new ArrayList<>();
         for (var instrument : List.of(ZSSRegistries.FAIRY_OCARINA.get(), ZSSRegistries.OCARINA_OF_TIME.get(),
                 ZSSRegistries.GODDESS_HARP.get())) {
             for (boolean learnAll : new boolean[]{false, true}) {
                 melodies.forEach((song, notes) -> {
                     FakePlayer player = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "[ZSS_Melody]"));
                     player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(instrument));
+                    if (song.equals(ZSSContentIds.HEALING)) player.setHealth(player.getMaxHealth() - 5.0F);
                     ZSSPlayerData data = new ZSSPlayerData();
                     data.setScarecrowMelody(CUSTOM_MELODY, 0L);
                     if (learnAll) ZSSContentIds.SONGS.forEach(data::learnSong);
                     else data.learnSong(song);
                     SongService.begin(player, data, false);
-                    if (batched) {
-                        helper.runAtTickTime(1L, () -> notes.forEach(note -> SongService.note(player, data, note, 0)));
-                    } else {
-                        for (int index = 0; index < notes.size(); index++) {
-                            SongNote note = notes.get(index);
-                            helper.runAtTickTime(index + 1L, () -> SongService.note(player, data, note, 0));
-                        }
+                    int finalStart = batched ? 0 : notes.size() - 1;
+                    for (int index = 0; index < finalStart; index++) {
+                        SongNote note = notes.get(index);
+                        helper.runAtTickTime(index + 1L, () -> SongService.note(player, data, note, 0));
                     }
-                    helper.runAtTickTime(10L, () -> {
-                        SongService.tick(player, data);
-                        if (!song.equals(data.songState().lastCompletedSong())
-                                || data.songState().open()
-                                || data.songState().recognitionDeadline() != 0L) {
-                            failures.add(song.getPath() + "/" + instrument + "/all=" + learnAll);
+                    helper.runAtTickTime(finalStart + 1L, () -> {
+                        // Recognition and effects must complete on the last note, before another server tick.
+                        notes.subList(finalStart, notes.size()).forEach(note -> SongService.note(player, data, note, 0));
+                        helper.assertTrue(song.equals(data.songState().lastCompletedSong()) && !data.songState().open()
+                                        && data.songState().recognitionDeadline() == 0L,
+                                "Melody did not finish immediately: " + song + "/" + instrument + "/all=" + learnAll);
+                        if (song.equals(ZSSContentIds.HEALING)) {
+                            boolean weak = instrument == ZSSRegistries.FAIRY_OCARINA.get();
+                            helper.assertTrue(player.getHealth() == player.getMaxHealth() - (weak ? 5.0F : 0.0F)
+                                            && data.healingCooldownUntil() == (weak ? 0L : player.level().getGameTime() + 24000L),
+                                    "Wrong healing effect or cooldown for " + instrument);
                         }
-                        SongService.cancel(player, data);
-                        helper.assertTrue(!data.songState().open(), "Cancel left melody active");
                     });
                 });
             }
         }
-        helper.runAtTickTime(11L, () -> {
-            helper.assertTrue(failures.isEmpty(), "Learned melodies lost input: " + failures);
-            helper.succeed();
-        });
+        int lastTick = batched ? 1 : melodies.values().stream().mapToInt(List::size).max().orElseThrow();
+        helper.runAtTickTime(lastTick + 1L, helper::succeed);
     }
 }

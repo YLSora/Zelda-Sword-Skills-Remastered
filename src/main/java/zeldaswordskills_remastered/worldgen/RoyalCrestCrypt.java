@@ -303,7 +303,7 @@ public final class RoyalCrestCrypt {
             canvas.set(x, CEILING_Y - 1, 9, palette.unbreakableTrim());
         }
 
-        // Unbreakable, redstone-immune Small-Key-only DUNGEON_IRON_DOOR at (14, 8..9, 9) [NORTH]
+        // Unbreakable, redstone-immune locked DUNGEON_IRON_DOOR at (14, 8..9, 9) [NORTH]
         canvas.placeDungeonIronDoor(14, STAND_Y, 9, Direction.NORTH, palette);
         canvas.fillAir(13, STAND_Y, 8, 15, STAND_Y + 2, 8);
 

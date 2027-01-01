@@ -34,6 +34,7 @@ public final class DungeonLootTables implements LootTableSubProvider {
     public static final ResourceLocation JAR = id("chests/ceramic_jar");
     public static final ResourceLocation FAIRY_POOL = id("chests/fairy_pool");
     public static final ResourceLocation FAIRY_ROOT = id("chests/fairy_root");
+    public static final ResourceLocation VANILLA_SMALL_KEY = id("chests/inject/small_key");
     public static final ResourceLocation PUZZLE_BONUS_CACHE = id("chests/puzzle_chambers/bonus_cache");
     public static final ResourceLocation STRENGTH_TITAN_VAULT = id("chests/puzzle_chambers/strength_titan_vault");
     public static final ResourceLocation ROYAL_CRYPT = id("chests/puzzle_chambers/royal_crypt");
@@ -157,29 +158,29 @@ public final class DungeonLootTables implements LootTableSubProvider {
             out.accept(id("chests/" + (nether ? "fairy_root/" : "fairy_pool/") + environment), loot);
         }
 
-        // Fairy gate rewards cleanly split by dimension and purged of quest-only items (zeldas_letter, ocarina_of_time).
-        out.accept(id("chests/pools/fairy_rewards/heavy_block"), table(reference("boss")));
-        String[] gates = {"peg_wooden", "light_block", "peg_rusty", "time_block", "quake_stone", "door_locked"};
-        String[] rewards = {"silver_gauntlets", "skull_hammer", "golden_gauntlets",
-                "magic_container", "master_ore", "magic_container"};
-        for (int i = 0; i < gates.length; i++) {
-            out.accept(id("chests/pools/fairy_rewards/" + gates[i]), table(pool(1, 1,
-                    item(rewards[i]).setWeight(1), LootTableReference.lootTableReference(id("chests/pools/boss")).setWeight(3))));
-        }
+        // Each chest grants one of four equally likely gate rewards in addition to its environment loot.
+        String rewards = "chests/pools/fairy_rewards/";
+        out.accept(id(rewards + "peg_wooden"), table(pool(1, 1, item("silver_gauntlets"))));
+        out.accept(id(rewards + "light_block"), table(pool(1, 1, item("skull_hammer"))));
+        out.accept(id(rewards + "time_block"), table(reference("boss")));
+        out.accept(id(rewards + "peg_rusty"), table(pool(1, 1, item("golden_gauntlets"))));
+        out.accept(id(rewards + "heavy_block"), table(reference("boss")));
+        out.accept(id(rewards + "quake_stone"), table(pool(1, 1, item("master_ore"))));
+        out.accept(id(rewards + "door_locked"), table(pool(1, 1, item("magic_container"))));
 
         LootPool.Builder poolRewards = pool(1, 1);
         for (String environment : new String[]{"land", "mountain", "ocean"}) {
             poolRewards.add(LootTableReference.lootTableReference(id("chests/fairy_pool/" + environment)));
         }
-        LootPool.Builder overworldGateRewards = pool(1, 1).when(LootItemRandomChanceCondition.randomChance(.25F));
+        LootPool.Builder overworldGateRewards = pool(1, 1);
         for (String gate : new String[]{"peg_wooden", "light_block", "time_block", "door_locked"}) {
-            overworldGateRewards.add(LootTableReference.lootTableReference(id("chests/pools/fairy_rewards/" + gate)));
+            overworldGateRewards.add(LootTableReference.lootTableReference(id(rewards + gate)));
         }
         out.accept(FAIRY_POOL, table(poolRewards).withPool(overworldGateRewards));
 
-        LootPool.Builder netherGateRewards = pool(1, 1).when(LootItemRandomChanceCondition.randomChance(.25F));
+        LootPool.Builder netherGateRewards = pool(1, 1);
         for (String gate : new String[]{"peg_rusty", "heavy_block", "quake_stone", "door_locked"}) {
-            netherGateRewards.add(LootTableReference.lootTableReference(id("chests/pools/fairy_rewards/" + gate)));
+            netherGateRewards.add(LootTableReference.lootTableReference(id(rewards + gate)));
         }
         out.accept(FAIRY_ROOT, table(pool(1, 1,
                 LootTableReference.lootTableReference(id("chests/fairy_root/nether")),
@@ -273,6 +274,7 @@ public final class DungeonLootTables implements LootTableSubProvider {
     }
 
     private static void vanillaChestInjections(BiConsumer<ResourceLocation, LootTable.Builder> out) {
+        out.accept(VANILLA_SMALL_KEY, table(pool(1, 1, item("small_key"))));
         LootPool.Builder common = pool(1, 1, item("standard_bomb", 1, 3, 1))
                 .when(LootItemRandomChanceCondition.randomChance(.25F));
         LootTable.Builder commonTable = table(musicDiscPool()).withPool(common)

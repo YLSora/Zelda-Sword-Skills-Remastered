@@ -1,14 +1,24 @@
 package zeldaswordskills_remastered.test;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import io.netty.buffer.Unpooled;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
+import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.entity.projectile.ZeldaArrow;
 import zeldaswordskills_remastered.item.ZeldaCombatItems;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
@@ -90,30 +100,178 @@ public final class PresentationGameTests {
         helper.assertTrue(vanilla.isEmpty(), "Vanilla durability was changed");
         for (String id : new String[]{"master_sword", "wooden_hammer", "hero_tunic_chestplate", "hero_bow"}) {
             helper.assertTrue(new net.minecraft.world.item.ItemStack(ZSSRegistries.getItem(id)).isEnchantable(),
-                    "Unbreakable equipment lost enchanting: " + id);
+                    "Equipment lost enchanting: " + id);
         }
         owner.discard();
         helper.succeed();
     }
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft")
-    public static void spiritCrystalUseConsumesDurability(GameTestHelper helper) {
-        var owner = net.minecraftforge.common.util.FakePlayerFactory.get(helper.getLevel(),
-                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "CrystalTest"));
-        owner.getAbilities().instabuild = false;
-        for (String id : new String[]{"din_crystal", "farore_crystal", "nayru_crystal"}) {
-            var stack = new net.minecraft.world.item.ItemStack(ZSSRegistries.getItem(id));
-            stack.setDamageValue(255);
-            owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack);
-            owner.setShiftKeyDown(id.equals("farore_crystal"));
-            owner.getCooldowns().removeCooldown(stack.getItem());
-            var result = stack.getItem().use(helper.getLevel(), owner, net.minecraft.world.InteractionHand.MAIN_HAND);
-            helper.assertTrue(result.getResult().consumesAction()
-                            && (id.equals("farore_crystal") ? stack.getCount() == 1 && stack.getDamageValue() == 255 : stack.isEmpty()),
-                    "Crystal use must consume durability, but setting a recall point must not: " + id);
+    public static void spiritCrystalsChargeOnlyForSuccessfulCasts(GameTestHelper helper) {
+        // Cast Din in midair before building a recall platform, so fire has no surface to spread across.
+        var player = MagicMirrorGameTests.testPlayer(helper);
+        var target = helper.spawn(EntityType.IRON_GOLEM, 10, 10, 8);
+        try {
+            player.getAbilities().instabuild = false;
+            player.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(8, 10, 8))));
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.getItem("din_crystal")));
+            checkInsufficientMagic(helper, player, 10);
+            helper.assertTrue(target.getHealth() == target.getMaxHealth() && !target.isOnFire(), "Unpaid Din hit its target");
+            checkCastAndCooldown(helper, player, 10, 2, 100);
+            helper.assertTrue(target.getHealth() < target.getMaxHealth() && target.isOnFire(), "Din did not damage and ignite its target");
+            target.discard();
+            checkFinalCast(helper, player); // An empty area still permits a paid Din cast.
+
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.getItem("nayru_crystal")));
+            checkInsufficientMagic(helper, player, 20);
+            helper.assertTrue(!player.hasEffect(MobEffects.DAMAGE_RESISTANCE) && !player.hasEffect(MobEffects.ABSORPTION),
+                    "Unpaid Nayru granted protection");
+            checkCastAndCooldown(helper, player, 20, 8, 1200);
+            var resistance = player.getEffect(MobEffects.DAMAGE_RESISTANCE);
+            var absorption = player.getEffect(MobEffects.ABSORPTION);
+            helper.assertTrue(resistance != null && resistance.getAmplifier() == 4 && resistance.getDuration() == 300
+                            && absorption != null && absorption.getAmplifier() == 4 && absorption.getDuration() == 600,
+                    "Nayru must grant Resistance V for 15 seconds and Absorption V for 30 seconds");
+            checkNayruRefresh(helper, player);
+            player.removeAllEffects();
+
+            checkFaroreRecall(helper, player);
+        } finally {
+            if (!target.isRemoved()) target.discard();
+            player.getAdvancements().stopListening();
+            player.discard();
         }
-        owner.setShiftKeyDown(false);
         helper.succeed();
+    }
+
+    private static void checkInsufficientMagic(GameTestHelper helper, ServerPlayer player, int cost) {
+        var stack = player.getMainHandItem();
+        var data = ZSSCapabilities.get(player).orElseThrow(AssertionError::new);
+        data.setMagic(cost - 1, 100);
+        helper.assertTrue(stack.use(helper.getLevel(), player, InteractionHand.MAIN_HAND).getResult() == InteractionResult.FAIL
+                        && !player.isUsingItem() && data.currentMagic() == cost - 1 && stack.getDamageValue() == 0
+                        && !player.getCooldowns().isOnCooldown(stack.getItem()),
+                "Insufficient magic did not prevent crystal use: " + stack);
+    }
+
+    private static void checkCastAndCooldown(GameTestHelper helper, ServerPlayer player, int cost, int wear, int cooldown) {
+        var stack = player.getMainHandItem();
+        var item = stack.getItem();
+        var data = ZSSCapabilities.get(player).orElseThrow(AssertionError::new);
+        var timers = player.getCooldowns();
+        data.setMagic(cost, 100);
+        castCrystal(helper, player, stack);
+        helper.assertTrue(stack.getDamageValue() == wear && data.currentMagic() == 0 && timers.isOnCooldown(item),
+                "Incorrect crystal cost or missing cooldown: " + item);
+        data.setMagic(cost, 100);
+        for (int tick = 1; tick < cooldown; tick++) timers.tick();
+        // Nayru must be blocked by the timer even when a new cast would grant a missing effect.
+        var resistance = player.getEffect(MobEffects.DAMAGE_RESISTANCE);
+        if (resistance != null) player.removeEffect(MobEffects.DAMAGE_RESISTANCE);
+        helper.assertTrue(timers.isOnCooldown(item)
+                        && stack.use(helper.getLevel(), player, InteractionHand.MAIN_HAND).getResult() == InteractionResult.FAIL
+                        && stack.getDamageValue() == wear && data.currentMagic() == cost && !player.isUsingItem(),
+                "Crystal reused before cooldown ended: " + item);
+        if (resistance != null) player.addEffect(resistance);
+        timers.tick();
+        helper.assertTrue(!timers.isOnCooldown(item), "Excessive crystal cooldown: " + item);
+        stack.setDamageValue(stack.getMaxDamage() - wear);
+    }
+
+    private static void checkFinalCast(GameTestHelper helper, ServerPlayer player) {
+        var stack = player.getMainHandItem();
+        var item = stack.getItem();
+        var data = ZSSCapabilities.get(player).orElseThrow(AssertionError::new);
+        castCrystal(helper, player, stack);
+        helper.assertTrue(stack.isEmpty() && data.currentMagic() == 0 && player.getCooldowns().isOnCooldown(item),
+                "Final crystal cast must charge once and break the item: " + item);
+    }
+
+    private static void castCrystal(GameTestHelper helper, ServerPlayer player, ItemStack stack) {
+        helper.assertTrue(stack.use(helper.getLevel(), player, InteractionHand.MAIN_HAND).getResult().consumesAction(),
+                "Crystal failed with exactly enough magic: " + stack);
+        if (player.isUsingItem()) {
+            stack.finishUsingItem(helper.getLevel(), player);
+            player.stopUsingItem();
+        }
+    }
+
+    private static void checkNayruRefresh(GameTestHelper helper, ServerPlayer player) {
+        var stack = player.getMainHandItem();
+        var data = ZSSCapabilities.get(player).orElseThrow(AssertionError::new);
+        for (boolean stronger : new boolean[]{false, true}) {
+            if (stronger) {
+                player.removeAllEffects();
+                player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 20, 5));
+                player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 20, 5));
+            }
+            // The saved effect also exposes any weaker effect queued behind it.
+            var resistance = player.getEffect(MobEffects.DAMAGE_RESISTANCE).save(new CompoundTag());
+            var absorption = player.getEffect(MobEffects.ABSORPTION).save(new CompoundTag());
+            stack.use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(!stack.isEmpty() && stack.getDamageValue() == stack.getMaxDamage() - 8 && data.currentMagic() == 20
+                            && !player.getCooldowns().isOnCooldown(stack.getItem())
+                            && resistance.equals(player.getEffect(MobEffects.DAMAGE_RESISTANCE).save(new CompoundTag()))
+                            && absorption.equals(player.getEffect(MobEffects.ABSORPTION).save(new CompoundTag())),
+                    "Ineffective Nayru use charged or changed existing effects, stronger=" + stronger);
+        }
+        player.removeEffect(MobEffects.ABSORPTION);
+        player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 599, 4));
+        checkFinalCast(helper, player);
+        helper.assertTrue(player.getEffect(MobEffects.ABSORPTION).getDuration() == 600
+                        && player.getEffect(MobEffects.DAMAGE_RESISTANCE).getAmplifier() == 5,
+                "Refreshing only Absorption should preserve stronger Resistance");
+    }
+
+    private static void checkFaroreRecall(GameTestHelper helper, ServerPlayer player) {
+        var level = helper.getLevel();
+        var destination = player.blockPosition();
+        level.setBlockAndUpdate(destination.below(), Blocks.STONE.defaultBlockState());
+        var stack = new ItemStack(ZSSRegistries.getItem("farore_crystal"));
+        var data = ZSSCapabilities.get(player).orElseThrow(AssertionError::new);
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        data.setMagic(5, 100);
+        helper.assertTrue(stack.use(level, player, InteractionHand.MAIN_HAND).getResult() == InteractionResult.FAIL
+                        && !player.isUsingItem() && data.currentMagic() == 5 && stack.getDamageValue() == 0,
+                "Unbound Farore started a recall");
+        data.setMagic(0, 100);
+        player.setShiftKeyDown(true);
+        helper.assertTrue(stack.use(level, player, InteractionHand.MAIN_HAND).getResult().consumesAction()
+                        && !player.isUsingItem() && stack.getDamageValue() == 0 && !player.getCooldowns().isOnCooldown(stack.getItem()),
+                "Setting a Farore recall point must be free");
+        player.setShiftKeyDown(false);
+        var start = destination.east(4);
+        player.setPos(Vec3.atBottomCenterOf(start));
+        checkInsufficientMagic(helper, player, 5);
+        data.setMagic(5, 100);
+        stack.use(level, player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(player.isUsingItem() && player.getUseItemRemainingTicks() == 40 && data.currentMagic() == 5,
+                "Farore must start a free 40-tick charge");
+        player.releaseUsingItem();
+        helper.assertTrue(stack.getDamageValue() == 0 && data.currentMagic() == 5 && player.blockPosition().equals(start)
+                        && !player.getCooldowns().isOnCooldown(stack.getItem()), "Cancelled recall charged the player");
+
+        level.setBlockAndUpdate(destination.above(), Blocks.STONE.defaultBlockState());
+        castCrystal(helper, player, stack);
+        helper.assertTrue(stack.getDamageValue() == 0 && data.currentMagic() == 5 && player.blockPosition().equals(start)
+                        && !player.getCooldowns().isOnCooldown(stack.getItem()), "Blocked recall charged the player");
+        level.removeBlock(destination.above(), false);
+        stack.use(level, player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(player.isUsingItem(), "Farore did not restart after a blocked recall");
+        data.setMagic(4, 100);
+        stack.finishUsingItem(level, player);
+        player.stopUsingItem();
+        helper.assertTrue(stack.getDamageValue() == 0 && data.currentMagic() == 4 && player.blockPosition().equals(start)
+                        && !player.getCooldowns().isOnCooldown(stack.getItem()), "Farore ignored magic lost during charge");
+        checkCastAndCooldown(helper, player, 5, 1, 200);
+        helper.assertTrue(player.blockPosition().equals(destination), "Farore did not return the player to the saved point");
+        castCrystal(helper, player, stack);
+        helper.assertTrue(!stack.isEmpty() && stack.getDamageValue() == stack.getMaxDamage() - 1
+                        && data.currentMagic() == 5 && !player.getCooldowns().isOnCooldown(stack.getItem()),
+                "A recall without any displacement should be free");
+        player.setPos(Vec3.atBottomCenterOf(start));
+        checkFinalCast(helper, player);
+        helper.assertTrue(player.blockPosition().equals(destination), "Final Farore use failed to teleport");
     }
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft")

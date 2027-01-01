@@ -18,11 +18,6 @@
             }
           ],
           "name": "zeldaswordskills_remastered:skull_hammer"
-        },
-        {
-          "type": "minecraft:loot_table",
-          "name": "zeldaswordskills_remastered:chests/pools/boss",
-          "weight": 3
         }
       ],
       "rolls": {

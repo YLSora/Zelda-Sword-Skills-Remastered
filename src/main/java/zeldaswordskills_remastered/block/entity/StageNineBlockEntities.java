@@ -9,6 +9,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -18,8 +19,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.items.wrapper.SidedInvWrapper;
 import org.jetbrains.annotations.Nullable;
 import zeldaswordskills_remastered.block.CeramicJarBlock;
+import zeldaswordskills_remastered.block.LockedChestBlock;
 import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.data.DungeonLootTables;
 import zeldaswordskills_remastered.registry.ZSSContentIds;
@@ -52,12 +56,29 @@ public final class StageNineBlockEntities {
         }
     }
 
-    public static final class Storage extends net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity {
+    public static final class Storage extends net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity implements WorldlyContainer {
+        private static final int[] NO_SLOTS = {};
+        private static final int[] JAR_SLOTS = {0};
+        private static final int[] CHEST_SLOTS = java.util.stream.IntStream.range(0, 27).toArray();
         private net.minecraft.core.NonNullList<ItemStack> items;
 
         public Storage(BlockPos pos, BlockState state) {
             super(ZSSRegistries.STORAGE_BLOCK_ENTITY.get(), pos, state);
             items = net.minecraft.core.NonNullList.withSize(state.getBlock() instanceof CeramicJarBlock ? 1 : 27, ItemStack.EMPTY);
+        }
+
+        private boolean locked() {
+            return getBlockState().getBlock() instanceof LockedChestBlock && !getBlockState().getValue(LockedChestBlock.UNLOCKED);
+        }
+
+        @Override public int[] getSlotsForFace(Direction side) {
+            return locked() ? NO_SLOTS : items.size() == 1 ? JAR_SLOTS : CHEST_SLOTS;
+        }
+        @Override public boolean canPlaceItemThroughFace(int slot, ItemStack stack, @Nullable Direction side) { return !locked(); }
+        @Override public boolean canTakeItemThroughFace(int slot, ItemStack stack, Direction side) { return !locked(); }
+        @Override protected IItemHandler createUnSidedHandler() {
+            // All sides share the same slots. The cached Forge handler must recheck them after unlocking.
+            return new SidedInvWrapper(this, Direction.DOWN);
         }
 
         public ItemStack takeJarContents() { return removeItemNoUpdate(0); }
@@ -134,18 +155,15 @@ public final class StageNineBlockEntities {
         private int forestHazardDelay;
         private final Set<UUID> forestReinforcements = new LinkedHashSet<>();
         private int forestReinforcementDelay;
-        private boolean forestCancelling;
+        private boolean battleCancelling;
         private int iceDifficulty;
-        private boolean iceCancelling;
         private final Set<UUID> iceReinforcements = new LinkedHashSet<>();
         private int iceReinforcementDelay;
         private int waterDifficulty;
         private int waterHazardDelay;
-        private boolean waterCancelling;
         private UUID waterReinforcement;
         private int desertDifficulty;
         private int desertHazardDelay;
-        private boolean desertCancelling;
         private final Set<UUID> desertReinforcements = new LinkedHashSet<>();
 
         public DungeonCore(BlockPos pos, BlockState state) { super(ZSSRegistries.DUNGEON_CORE_BLOCK_ENTITY.get(), pos, state); }
@@ -153,26 +171,37 @@ public final class StageNineBlockEntities {
         public Optional<ResourceLocation> dungeonId() { return dungeonType().map(DungeonType::id); }
         public Set<UUID> bossUuids() { return Set.copyOf(bossUuids); }
         public boolean completed() { return completed; }
+        public boolean battleCancelling() { return battleCancelling; }
+        public void cancelBattle() {
+            if (battleCancelling) return;
+            battleCancelling = true;
+            setChanged();
+        }
+        public void resetBossBattle() {
+            nextHazardTick = -1L;
+            battleCancelling = false;
+            clearBosses();
+            setChanged();
+        }
         public int arenaRadius() { return arenaRadius; }
         public int arenaWidth() { return arenaWidth; }
         public int desertDifficulty() { return desertDifficulty; }
         public int desertHazardDelay() { return desertHazardDelay; }
-        public boolean desertCancelling() { return desertCancelling; }
+        public boolean desertCancelling() { return dungeonType == DungeonType.DESERT && battleCancelling; }
         public Set<UUID> desertReinforcements() { return Set.copyOf(desertReinforcements); }
         public void addDesertReinforcement(UUID uuid) { desertReinforcements.add(uuid); setChanged(); }
         public void removeDesertReinforcement(UUID uuid) { desertReinforcements.remove(uuid); setChanged(); }
         public void beginDesertBattle(int difficulty, int delay) {
-            desertDifficulty = difficulty; desertHazardDelay = delay; desertCancelling = false; setChanged();
+            desertDifficulty = difficulty; desertHazardDelay = delay; setChanged();
         }
         public void setDesertHazardDelay(int delay) { desertHazardDelay = delay; setChanged(); }
-        public void cancelDesertBattle() { desertCancelling = true; setChanged(); }
         public void resetDesertBattle() {
-            desertDifficulty = 0; desertHazardDelay = 0; desertCancelling = false;
-            desertReinforcements.clear(); clearBosses(); setChanged();
+            desertDifficulty = 0; desertHazardDelay = 0;
+            desertReinforcements.clear(); resetBossBattle();
         }
         public int waterDifficulty() { return waterDifficulty; }
         public int waterHazardDelay() { return waterHazardDelay; }
-        public boolean waterCancelling() { return waterCancelling; }
+        public boolean waterCancelling() { return dungeonType == DungeonType.WATER && battleCancelling; }
         public Optional<UUID> waterReinforcement() { return Optional.ofNullable(waterReinforcement); }
         public void setWaterReinforcement(UUID uuid) { waterReinforcement = uuid; setChanged(); }
         public void removeWaterReinforcement(UUID uuid) {
@@ -180,26 +209,24 @@ public final class StageNineBlockEntities {
         }
         public void beginWaterBattle(int difficulty) {
             waterDifficulty = difficulty; waterHazardDelay = 4800 - 600 * difficulty;
-            waterCancelling = false; setChanged();
+            setChanged();
         }
         public void setWaterHazardDelay(int delay) { waterHazardDelay = delay; setChanged(); }
-        public void cancelWaterBattle() { waterCancelling = true; setChanged(); }
         public void resetWaterBattle() {
-            waterDifficulty = 0; waterHazardDelay = 0; waterCancelling = false; waterReinforcement = null;
-            clearBosses(); setChanged();
+            waterDifficulty = 0; waterHazardDelay = 0; waterReinforcement = null;
+            resetBossBattle();
         }
         public int iceDifficulty() { return iceDifficulty; }
-        public boolean iceCancelling() { return iceCancelling; }
+        public boolean iceCancelling() { return dungeonType == DungeonType.ICE && battleCancelling; }
         public Set<UUID> iceReinforcements() { return Set.copyOf(iceReinforcements); }
         public void addIceReinforcement(UUID uuid) { iceReinforcements.add(uuid); setChanged(); }
         public void removeIceReinforcement(UUID uuid) { iceReinforcements.remove(uuid); setChanged(); }
         public int iceReinforcementDelay() { return iceReinforcementDelay; }
         public void setIceReinforcementDelay(int delay) { iceReinforcementDelay = delay; setChanged(); }
-        public void beginIceBattle(int difficulty) { iceDifficulty = difficulty; iceCancelling = false; setChanged(); }
-        public void cancelIceBattle() { iceCancelling = true; setChanged(); }
+        public void beginIceBattle(int difficulty) { iceDifficulty = difficulty; setChanged(); }
         public void resetIceBattle() {
-            iceDifficulty = 0; iceCancelling = false; iceReinforcements.clear(); iceReinforcementDelay = 0;
-            clearBosses(); setChanged();
+            iceDifficulty = 0; iceReinforcements.clear(); iceReinforcementDelay = 0;
+            resetBossBattle();
         }
         public int forestDifficulty() { return forestDifficulty; }
         public int forestHazardDelay() { return forestHazardDelay; }
@@ -208,15 +235,14 @@ public final class StageNineBlockEntities {
         public void setForestReinforcementDelay(int delay) { forestReinforcementDelay = delay; setChanged(); }
         public void addForestReinforcement(UUID uuid) { forestReinforcements.add(uuid); setChanged(); }
         public void removeForestReinforcement(UUID uuid) { forestReinforcements.remove(uuid); setChanged(); }
-        public boolean forestCancelling() { return forestCancelling; }
+        public boolean forestCancelling() { return dungeonType == DungeonType.FOREST && battleCancelling; }
         public void beginForestBattle(int difficulty, int delay) {
-            forestDifficulty = difficulty; forestHazardDelay = delay; forestCancelling = false; setChanged();
+            forestDifficulty = difficulty; forestHazardDelay = delay; setChanged();
         }
         public void setForestHazardDelay(int delay) { forestHazardDelay = delay; setChanged(); }
-        public void cancelForestBattle() { forestCancelling = true; setChanged(); }
         public void resetForestBattle() {
             forestDifficulty = 0; forestHazardDelay = 0; forestReinforcements.clear(); forestReinforcementDelay = 0;
-            forestCancelling = false; clearBosses(); setChanged();
+            resetBossBattle();
         }
         public int arenaHeight() { return arenaHeight; }
         public int doorOffsetY() { return doorOffsetY; }
@@ -236,7 +262,7 @@ public final class StageNineBlockEntities {
         public void addFireReinforcement(UUID uuid) { fireReinforcements.add(uuid); setChanged(); }
         public void removeFireReinforcement(UUID uuid) { fireReinforcements.remove(uuid); setChanged(); }
         public void resetFireBattle() {
-            fireBattleTicks = 0L; fireBattleDifficulty = 0; fireReinforcements.clear(); clearBosses(); setChanged();
+            fireBattleTicks = 0L; fireBattleDifficulty = 0; fireReinforcements.clear(); resetBossBattle();
         }
         public boolean setDungeonType(DungeonType type) {
             if (type == null || dungeonType != null && dungeonType != type) return false;
@@ -279,20 +305,17 @@ public final class StageNineBlockEntities {
             forestReinforcements.forEach(uuid -> forestMobs.add(net.minecraft.nbt.NbtUtils.createUUID(uuid)));
             tag.put("forest_reinforcements", forestMobs);
             tag.putInt("forest_reinforcement_delay", forestReinforcementDelay);
-            tag.putBoolean("forest_cancelling", forestCancelling);
+            tag.putBoolean("battle_cancelling", battleCancelling);
             tag.putInt("ice_difficulty", iceDifficulty);
-            tag.putBoolean("ice_cancelling", iceCancelling);
             net.minecraft.nbt.ListTag iceMobs = new net.minecraft.nbt.ListTag();
             iceReinforcements.forEach(uuid -> iceMobs.add(net.minecraft.nbt.NbtUtils.createUUID(uuid)));
             tag.put("ice_reinforcements", iceMobs);
             tag.putInt("ice_reinforcement_delay", iceReinforcementDelay);
             tag.putInt("water_difficulty", waterDifficulty);
             tag.putInt("water_hazard_delay", waterHazardDelay);
-            tag.putBoolean("water_cancelling", waterCancelling);
             if (waterReinforcement != null) tag.putUUID("water_reinforcement", waterReinforcement);
             tag.putInt("desert_difficulty", desertDifficulty);
             tag.putInt("desert_hazard_delay", desertHazardDelay);
-            tag.putBoolean("desert_cancelling", desertCancelling);
             net.minecraft.nbt.ListTag desertMobs = new net.minecraft.nbt.ListTag();
             desertReinforcements.forEach(uuid -> desertMobs.add(net.minecraft.nbt.NbtUtils.createUUID(uuid)));
             tag.put("desert_reinforcements", desertMobs);
@@ -327,21 +350,19 @@ public final class StageNineBlockEntities {
                 catch (IllegalArgumentException ignored) { }
             }
             forestReinforcementDelay = Math.max(0, Math.min(599, tag.getInt("forest_reinforcement_delay")));
-            forestCancelling = tag.getBoolean("forest_cancelling");
+            battleCancelling = tag.getBoolean("battle_cancelling") || tag.getBoolean("forest_cancelling")
+                    || tag.getBoolean("ice_cancelling") || tag.getBoolean("water_cancelling") || tag.getBoolean("desert_cancelling");
             iceDifficulty = Math.max(0, Math.min(3, tag.getInt("ice_difficulty")));
             waterDifficulty = Math.max(0, Math.min(3, tag.getInt("water_difficulty")));
             waterHazardDelay = Math.max(0, Math.min(4200, tag.getInt("water_hazard_delay")));
-            waterCancelling = tag.getBoolean("water_cancelling");
             waterReinforcement = tag.hasUUID("water_reinforcement") ? tag.getUUID("water_reinforcement") : null;
             desertDifficulty = Math.max(0, Math.min(3, tag.getInt("desert_difficulty")));
             desertHazardDelay = Math.max(0, Math.min(300, tag.getInt("desert_hazard_delay")));
-            desertCancelling = tag.getBoolean("desert_cancelling");
             desertReinforcements.clear();
             for (net.minecraft.nbt.Tag mob : tag.getList("desert_reinforcements", net.minecraft.nbt.Tag.TAG_INT_ARRAY)) {
                 try { desertReinforcements.add(net.minecraft.nbt.NbtUtils.loadUUID(mob)); }
                 catch (IllegalArgumentException ignored) { }
             }
-            iceCancelling = tag.getBoolean("ice_cancelling");
             iceReinforcementDelay = Math.max(0, Math.min(599, tag.getInt("ice_reinforcement_delay")));
             iceReinforcements.clear();
             for (net.minecraft.nbt.Tag mob : tag.getList("ice_reinforcements", net.minecraft.nbt.Tag.TAG_INT_ARRAY)) {

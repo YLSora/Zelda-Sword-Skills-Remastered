@@ -749,7 +749,7 @@ public final class BombChamberBuilder {
             }
         }
 
-        // 3. Flush upper landings at topFloorY & tightly framed Small-Key dungeon_iron_door
+        // 3. Flush upper landings at topFloorY & tightly framed locked dungeon_iron_door
         if (topExitDir == Direction.NORTH) {
             // Top step (+1, -1) is already flush at topFloorY (7 blocks headroom below); door at (cx + 1, topFloorY + 1, cz - 2)
             canvas.placeDungeonIronDoor(cx + 1, topFloorY + 1, cz - 2, Direction.NORTH, palette);

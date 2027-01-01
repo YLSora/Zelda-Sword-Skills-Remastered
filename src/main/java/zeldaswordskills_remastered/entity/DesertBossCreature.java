@@ -13,6 +13,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import zeldaswordskills_remastered.worldgen.DungeonBoss;
@@ -66,8 +67,10 @@ public final class DesertBossCreature extends Husk implements DungeonBoss {
         if (type != DungeonType.DESERT) throw new IllegalArgumentException("Desert boss requires a Desert core");
         dungeonCorePos = pos.immutable();
     }
-    @Override protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
-        super.dropCustomDeathLoot(source, looting, recentlyHit);
+    @Override protected void dropAllDeathLoot(DamageSource source) {
+        super.dropAllDeathLoot(source);
+        if (shouldDropLoot() && !level().getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT))
+            dropFromLootTable(source, lastHurtByPlayerTime > 0);
         DungeonController.completeBoss(this);
     }
     @Override public void addAdditionalSaveData(CompoundTag tag) {

@@ -2,6 +2,8 @@ package zeldaswordskills_remastered.test;
 
 import com.mojang.authlib.GameProfile;
 import net.minecraft.advancements.Advancement;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -11,9 +13,14 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
+import zeldaswordskills_remastered.block.entity.PedestalBlockEntity;
 import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.capability.ZSSPlayerData;
 import zeldaswordskills_remastered.data.ZSSAdvancementProvider;
@@ -111,7 +118,41 @@ public final class AdvancementGameTests {
     }
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft")
-    public static void worldAndMagicPersistence(GameTestHelper helper) {
+    public static void pedestalGivesTheSwordAndAdvancementToItsDrawer(GameTestHelper helper) {
+        var level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        var block = ZSSRegistries.PEDESTAL.get();
+        level.setBlockAndUpdate(pos, block.defaultBlockState());
+        var pedestal = (PedestalBlockEntity) level.getBlockEntity(pos);
+        pedestal.inventory().insertItem(PedestalBlockEntity.SLOT_POWER, new ItemStack(ZSSRegistries.PENDANT_POWER.get()), false);
+        pedestal.inventory().insertItem(PedestalBlockEntity.SLOT_WISDOM, new ItemStack(ZSSRegistries.PENDANT_WISDOM.get()), false);
+        pedestal.inventory().insertItem(PedestalBlockEntity.SLOT_COURAGE, new ItemStack(ZSSRegistries.PENDANT_COURAGE.get()), false);
+        var sword = new ItemStack(ZSSRegistries.MASTER_SWORD.get());
+        sword.enchant(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS, 2);
+        helper.assertTrue(pedestal.setSword(sword, null), "Could not prepare the unlocked pedestal");
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+        withPlayer(helper, player -> {
+            var inventory = player.getInventory();
+            for (int slot = 0; slot < inventory.items.size(); slot++) inventory.setItem(slot, new ItemStack(Items.STONE));
+            block.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
+            helper.assertTrue(ItemStack.matches(pedestal.sword(), sword), "A full inventory lost the sword");
+            expect(helper, player, "sword.master", false);
+            inventory.setItem(10, ItemStack.EMPTY);
+            block.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
+            helper.assertTrue(!pedestal.hasSword() && ItemStack.matches(inventory.getItem(10), sword)
+                    && inventory.countItem(sword.getItem()) == 1, "The drawn sword was lost, duplicated or changed");
+            expect(helper, player, "sword.master", true);
+        });
+        withPlayer(helper, second -> {
+            helper.assertTrue(!pedestal.retrieveSword(second) && second.getInventory().countItem(sword.getItem()) == 0,
+                    "A second player took the same sword");
+            expect(helper, second, "sword.master", false);
+        });
+        helper.succeed();
+    }
+
+    @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft")
+    public static void secretRoomThresholdsAndTempleProgressPersistence(GameTestHelper helper) {
         withPlayer(helper, player -> {
             var data = ZSSCapabilities.get(player).orElseThrow(IllegalStateException::new);
             QuestService.initialize(player, data);
@@ -120,8 +161,6 @@ public final class AdvancementGameTests {
             expect(helper, player, "bombs_away", false);
             ZSSAdvancementService.bossStarted(player);
             expect(helper, player, "boss_battle", false);
-            ZSSAdvancementService.magicChanged(player, 199);
-            ZSSAdvancementService.magicChanged(player, 200);
             ZSSAdvancementService.secretRoomDiscovered(player, 49);
             expect(helper, player, "bombs_away", true);
             expect(helper, player, "bomb_junkie", false);

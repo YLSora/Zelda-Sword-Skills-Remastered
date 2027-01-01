@@ -54,17 +54,9 @@ public final class ForestEncounter {
     }
 
     public static void tick(ServerLevel level, DungeonCore core) {
-        if (level.getDifficulty() == Difficulty.PEACEFUL) core.cancelForestBattle();
-        if (core.forestCancelling()) {
-            for (var uuid : core.bossUuids()) {
-                Entity entity = level.getEntity(uuid);
-                if (entity != null) { entity.discard(); core.removeBoss(uuid); }
-            }
-            for (var uuid : core.forestReinforcements()) {
-                Entity entity = level.getEntity(uuid);
-                if (entity != null) { entity.discard(); core.removeForestReinforcement(uuid); }
-            }
-            if (core.bossUuids().isEmpty() && core.forestReinforcements().isEmpty()) {
+        if (level.getDifficulty() == Difficulty.PEACEFUL) core.cancelBattle();
+        if (core.battleCancelling()) {
+            if (DungeonController.discardParticipants(level, core, core.forestReinforcements(), core::removeForestReinforcement)) {
                 setDoor(level, core, true);
                 core.resetForestBattle();
             }
@@ -181,7 +173,7 @@ public final class ForestEncounter {
         if (pos == null || !(level.getBlockEntity(pos) instanceof DungeonCore core)
                 || core.dungeonType().orElse(null) != DungeonType.FOREST) return;
         if (!core.bossUuids().contains(entity.getUUID()) && !core.forestReinforcements().contains(entity.getUUID())) return;
-        if (peaceful) core.cancelForestBattle();
+        if (peaceful) core.cancelBattle();
         core.removeBoss(entity.getUUID());
         core.removeForestReinforcement(entity.getUUID());
     }

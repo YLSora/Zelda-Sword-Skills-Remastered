@@ -13,6 +13,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -41,7 +43,9 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
 import zeldaswordskills_remastered.capability.ZSSCapabilities;
+import zeldaswordskills_remastered.combat.FlashAssault;
 import zeldaswordskills_remastered.entity.ElementalDamage;
+import zeldaswordskills_remastered.entity.projectile.SwordBeam;
 import zeldaswordskills_remastered.entity.projectile.ZeldaArrow;
 import zeldaswordskills_remastered.item.EquipmentItem;
 import zeldaswordskills_remastered.item.SpecialItems;
@@ -275,7 +279,8 @@ public final class ZSSItemEvents {
             event.setAmount(event.getAmount() * RUBBER_BOOTS_SHOCK_MULTIPLIER);
         }
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
-        if (player.getMainHandItem().getItem() instanceof ZeldaCombatItems.Sword sword && sword.twoHanded()
+        if (FlashAssault.isMeleeAttack(event.getSource())
+                && player.getMainHandItem().getItem() instanceof ZeldaCombatItems.Sword sword && sword.twoHanded()
                 && !player.getOffhandItem().isEmpty()) event.setAmount(Math.min(1.0F, event.getAmount()));
     }
 
@@ -287,14 +292,18 @@ public final class ZSSItemEvents {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void death(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        LiftItems.HeldBlock.settleInventory(player);
+        if (event.getEntity() instanceof ServerPlayer player) LiftItems.HeldBlock.settleInventory(player);
+        var source = event.getSource();
+        if (source.getEntity() instanceof ServerPlayer attacker
+                && (FlashAssault.isMeleeAttack(source)
+                || source.getDirectEntity() instanceof SwordBeam beam && beam.wasFiredFrom(attacker.getMainHandItem()))) {
+            AcquisitionService.recordTemperedSwordKill(attacker, event.getEntity());
+        }
     }
 
     @SubscribeEvent
     public static void livingDrops(LivingDropsEvent event) {
-        if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
-        AcquisitionService.recordTemperedSwordKill(player, event.getEntity());
+        if (!(event.getSource().getEntity() instanceof ServerPlayer)) return;
         AcquisitionService.rollMobDrops(event.getEntity(), event.getEntity().getRandom())
                 .forEach(stack -> event.getDrops().add(new net.minecraft.world.entity.item.ItemEntity(
                         event.getEntity().level(), event.getEntity().getX(), event.getEntity().getY(), event.getEntity().getZ(), stack)));
@@ -313,15 +322,34 @@ public final class ZSSItemEvents {
         if (!player.getInventory().add(broken)) player.drop(broken, false);
     }
 
-    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void arrowLoose(ArrowLooseEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || !(event.getBow().getItem() instanceof ZeldaCombatItems.HeroBow)) return;
-        if (event.getCharge() < 0 || net.minecraft.world.item.BowItem.getPowerForTime(event.getCharge()) < 0.1F) return;
-        ItemStack ammo = player.getProjectile(event.getBow());
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        ItemStack bow = event.getBow();
+        if (bow.is(Items.CROSSBOW) && bow.hasTag()) {
+            // A crossbow charged before the ammo change skips vanilla's tag check when fired.
+            var loaded = bow.getTag().getList("ChargedProjectiles", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            for (int i = 0; i < loaded.size(); i++) {
+                ItemStack ammo = ItemStack.of(loaded.getCompound(i));
+                if (!(ammo.getItem() instanceof ZeldaCombatItems.ElementArrow)) continue;
+                event.setCanceled(true);
+                CrossbowItem.setCharged(bow, false);
+                bow.removeTagKey("ChargedProjectiles");
+                // Multishot loads three copies but consumes only one arrow.
+                if (!player.getAbilities().instabuild) player.getInventory().placeItemBackInInventory(ammo.copyWithCount(1), false);
+                return;
+            }
+            return;
+        }
+        if (event.getCharge() < 0 || BowItem.getPowerForTime(event.getCharge()) < 0.1F) return;
+        ItemStack ammo = player.getProjectile(bow);
         if (!(ammo.getItem() instanceof ZeldaCombatItems.ElementArrow arrow)) return;
+        if (!(bow.getItem() instanceof ZeldaCombatItems.HeroBow)) {
+            event.setCanceled(true);
+            return;
+        }
         float cost = switch (arrow.kind()) {
-            case FIRE, ICE -> 10.0F;
-            case LIGHT -> 20.0F;
+            case FIRE, ICE, LIGHT -> 10.0F;
             default -> 0.0F;
         };
         if (cost == 0.0F) return;
@@ -341,15 +369,16 @@ public final class ZSSItemEvents {
                 && event.getImpactResult() != ProjectileImpactEvent.ImpactResult.STOP_AT_CURRENT) return;
         if (!(event.getProjectile() instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow)
                 || arrow.level().isClientSide || arrow.getPersistentData().getBoolean("zss_arrow_used")) return;
+        // Forge posts this before ZeldaArrow checks armor reflection and applies shooter-owned damage.
+        if (arrow instanceof ZeldaArrow && event.getRayTraceResult() instanceof EntityHitResult) return;
         String kind = arrow.getPersistentData().getString("zss_arrow");
         if (kind.isEmpty()) return;
         arrow.getPersistentData().putBoolean("zss_arrow_used", true);
         if (event.getRayTraceResult() instanceof EntityHitResult hit && hit.getEntity() instanceof net.minecraft.world.entity.LivingEntity living) {
             switch (kind) {
-                case "fire", "fire_bomb" -> living.setSecondsOnFire(5);
+                case "fire" -> living.setSecondsOnFire(5);
                 case "ice" -> living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 2));
                 case "light" -> living.hurt(arrow.damageSources().magic(), 5.0F);
-                case "water_bomb" -> living.clearFire();
             }
         }
         if (event.getRayTraceResult() instanceof net.minecraft.world.phys.BlockHitResult blockHit

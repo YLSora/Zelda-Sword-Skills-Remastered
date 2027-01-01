@@ -74,17 +74,9 @@ public final class DesertEncounter {
     }
 
     public static void tick(ServerLevel level, DungeonCore core) {
-        if (level.getDifficulty() == Difficulty.PEACEFUL) core.cancelDesertBattle();
-        if (core.desertCancelling()) {
-            for (var uuid : core.bossUuids()) {
-                Entity entity = level.getEntity(uuid);
-                if (entity != null) { entity.discard(); core.removeBoss(uuid); }
-            }
-            for (var uuid : core.desertReinforcements()) {
-                Entity entity = level.getEntity(uuid);
-                if (entity != null) { entity.discard(); core.removeDesertReinforcement(uuid); }
-            }
-            if (core.bossUuids().isEmpty() && core.desertReinforcements().isEmpty()) {
+        if (level.getDifficulty() == Difficulty.PEACEFUL) core.cancelBattle();
+        if (core.battleCancelling()) {
+            if (DungeonController.discardParticipants(level, core, core.desertReinforcements(), core::removeDesertReinforcement)) {
                 clearPotions(level, core);
                 replaceFloor(level, core, true);
                 setDoor(level, core, true);
@@ -176,7 +168,7 @@ public final class DesertEncounter {
         if (pos == null || !(level.getBlockEntity(pos) instanceof DungeonCore core)
                 || core.dungeonType().orElse(null) != DungeonType.DESERT
                 || !core.bossUuids().contains(entity.getUUID()) && !core.desertReinforcements().contains(entity.getUUID())) return;
-        if (peaceful) core.cancelDesertBattle();
+        if (peaceful) core.cancelBattle();
         core.removeBoss(entity.getUUID());
         core.removeDesertReinforcement(entity.getUUID());
     }

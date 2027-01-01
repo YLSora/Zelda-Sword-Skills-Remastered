@@ -75,6 +75,8 @@ public final class ZeldaArrow extends AbstractArrow {
             if (hit.getEntity() instanceof LivingEntity living) {
                 Entity owner = getOwner();
                 boolean damaged = living.hurt(ZSSDamageSources.projectile(level(), element, this, owner), (float) getBaseDamage());
+                // A mirror shield reassigns the projectile during hurt(). Keep it in flight.
+                if (getOwner() != owner) return;
                 if (damaged) {
                     super.doPostHurtEffects(living);
                     switch (kind()) {
@@ -118,6 +120,11 @@ public final class ZeldaArrow extends AbstractArrow {
 
     /** Also used by the impact event for arrows tagged by other items. */
     public static void detonate(AbstractArrow arrow, HitResult hit, String kind) {
+        if (!arrow.level().isClientSide && hit instanceof EntityHitResult entityHit
+                && entityHit.getEntity() instanceof LivingEntity living) {
+            if (kind.equals("fire_bomb")) living.setSecondsOnFire(5);
+            if (kind.equals("water_bomb")) living.clearFire();
+        }
         Vec3 blast = hit.getLocation();
         if (hit instanceof BlockHitResult blockHit) {
             // Start blast rays on the struck face's outside, even at whole block coordinates.

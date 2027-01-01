@@ -544,7 +544,7 @@ public final class ZSSRegistries {
     private static final boolean STAGE_NINE_ITEMS_REGISTERED = registerStageNineItems();
 
     public static final List<RegistryObject<Item>> SKILL_ITEMS = category(false, "skill_orb", "heart_piece", "skill_wiper");
-    public static final List<RegistryObject<Item>> KEY_ITEMS = category(true, "big_key", "small_key", "skeleton_key");
+    public static final List<RegistryObject<Item>> KEY_ITEMS = category(true, "big_key", "small_key", "dungeon_key", "skeleton_key");
     public static final List<RegistryObject<Item>> TOOL_ITEMS = category(true,
             "hookshot", "stoneshot", "multishot", "hookshot_extender", "claw_upgrade", "multi_hook_upgrade", "bomb_bag", "standard_bomb", "fire_bomb", "water_bomb",
             "empty_spirit_crystal", "din_crystal", "farore_crystal", "nayru_crystal", "deku_leaf", "deku_nut", "silver_gauntlets", "golden_gauntlets",
@@ -697,25 +697,24 @@ public final class ZSSRegistries {
                 })));
     }
 
+    private static Item key(Item.Properties properties) {
+        return new Item(properties) {
+            @Override public boolean doesSneakBypassUse(ItemStack stack, net.minecraft.world.level.LevelReader level,
+                                                        net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
+                var block = level.getBlockState(pos).getBlock();
+                return block instanceof LockedChestBlock || block instanceof LockedDoorBlock || block instanceof DungeonIronDoorBlock;
+            }
+        };
+    }
+
     private static boolean registerStageNineItems() {
         item("skill_orb", () -> new ProgressionItem(ProgressionItem.Kind.SKILL_ORB, new Item.Properties().stacksTo(16)));
         item("heart_piece", () -> new ProgressionItem(ProgressionItem.Kind.HEART_PIECE, new Item.Properties()));
         item("skill_wiper", () -> new ProgressionItem(ProgressionItem.Kind.SKILL_WIPER, new Item.Properties().stacksTo(1)));
         item("big_key", () -> new BigKeyItem(new Item.Properties().stacksTo(1)));
-        item("small_key", () -> new Item(new Item.Properties()) {
-            @Override public boolean doesSneakBypassUse(ItemStack stack, net.minecraft.world.level.LevelReader level,
-                                                        net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
-                var block = level.getBlockState(pos).getBlock();
-                return block instanceof LockedChestBlock || block instanceof LockedDoorBlock || block instanceof DungeonIronDoorBlock;
-            }
-        });
-        item("skeleton_key", () -> new Item(new Item.Properties().stacksTo(1)) {
-            @Override public boolean doesSneakBypassUse(ItemStack stack, net.minecraft.world.level.LevelReader level,
-                                                        net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
-                var block = level.getBlockState(pos).getBlock();
-                return block instanceof LockedChestBlock || block instanceof LockedDoorBlock || block instanceof DungeonIronDoorBlock;
-            }
-        });
+        item("small_key", () -> key(new Item.Properties()));
+        item("dungeon_key", () -> key(new Item.Properties()));
+        item("skeleton_key", () -> key(new Item.Properties().stacksTo(1)));
 
         item("hookshot", () -> new StageNineToolItem(StageNineToolItem.Kind.HOOKSHOT, 1, new Item.Properties().stacksTo(1)));
         tool("stoneshot", StageNineToolItem.Kind.HOOKSHOT, 2);

@@ -94,7 +94,7 @@ public final class ProgressionGameTests {
         var result = stack.finishUsingItem(helper.getLevel(), player);
         helper.assertTrue(result == stack && stack.getCount() == 1 && data.maxMagic() == 110
                         && data.currentMagic() == 110 && player.getInventory().countItem(Items.GLASS_BOTTLE) == 1,
-                "Completed drink must consume exactly one container, add 50 capacity, refill and return one bottle");
+                "Completed drink must consume exactly one container, add 10 capacity, refill and return one bottle");
         result = stack.finishUsingItem(helper.getLevel(), player);
         helper.assertTrue(result.is(Items.GLASS_BOTTLE) && stack.isEmpty()
                         && data.currentMagic() == 120 && data.maxMagic() == 120,

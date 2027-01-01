@@ -225,7 +225,7 @@ public final class PuzzleChamberGameTests {
     }
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssPuzzleChambers")
-    public static void dungeonIronDoorRequiresSmallKeyAndIgnoresRedstone(GameTestHelper helper) {
+    public static void dungeonIronDoorRequiresDungeonKeyAndIgnoresRedstone(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos doorLower = helper.absolutePos(new BlockPos(3, 2, 3));
         BlockPos doorUpper = doorLower.above();
@@ -251,22 +251,26 @@ public final class PuzzleChamberGameTests {
         FakePlayer player = fakePlayer(level, "door_tester");
         player.getAbilities().instabuild = false;
 
-        // Empty hand & Skeleton Key must both fail to unlock DungeonIronDoor
         player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         useBlock(level, doorLower, player);
         helper.assertTrue(!level.getBlockState(doorLower).getValue(DungeonIronDoorBlock.UNLOCKED),
                 "Empty hand must not unlock Dungeon Iron Door");
 
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.getItem("skeleton_key"), 1));
-        useBlock(level, doorLower, player);
-        helper.assertTrue(!level.getBlockState(doorLower).getValue(DungeonIronDoorBlock.UNLOCKED),
-                "Skeleton Key must not unlock Small-Key-only Dungeon Iron Door");
+        for (String id : new String[]{"skeleton_key", "big_key", "small_key"}) {
+            var wrongKey = ZSSRegistries.getItem(id);
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(wrongKey));
+            useBlock(level, doorLower, player);
+            assertLockedDungeonDoor(helper, level, doorLower, id);
+            helper.assertTrue(player.getMainHandItem().is(wrongKey) && player.getMainHandItem().getCount() == 1,
+                    "Dungeon Iron Door consumed " + id);
+        }
 
-        // Small Key consumes 1 key and opens both halves
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.getItem("small_key"), 2));
+        // A Small Key in the main hand must not block the Dungeon Key in the off hand.
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.getItem("small_key")));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(ZSSRegistries.getItem("dungeon_key"), 2));
         useBlock(level, doorLower, player);
-        helper.assertTrue(player.getMainHandItem().getCount() == 1,
-                "Unlocking Dungeon Iron Door must consume exactly 1 Small Key");
+        helper.assertTrue(player.getOffhandItem().getCount() == 1 && player.getMainHandItem().getCount() == 1,
+                "Unlocking Dungeon Iron Door must consume only one Dungeon Key");
         helper.assertTrue(level.getBlockState(doorLower).getValue(DungeonIronDoorBlock.UNLOCKED)
                         && level.getBlockState(doorLower).getValue(DungeonIronDoorBlock.OPEN)
                         && level.getBlockState(doorUpper).getValue(DungeonIronDoorBlock.UNLOCKED)
@@ -275,6 +279,7 @@ public final class PuzzleChamberGameTests {
 
         // Once unlocked, empty hand toggles open/closed freely
         player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         useBlock(level, doorUpper, player);
         helper.assertTrue(!level.getBlockState(doorLower).getValue(DungeonIronDoorBlock.OPEN),
                 "Unlocked Dungeon Iron Door did not close on toggle");
@@ -1456,7 +1461,7 @@ public final class PuzzleChamberGameTests {
             }
             helper.assertTrue(stones == 2, "Expected only the two working stones, found " + stones);
             ChestBlockEntity box = (ChestBlockEntity) level.getBlockEntity(chest);
-            helper.assertTrue(box != null && box.getItem(13).is(ZSSRegistries.getItem("small_key"))
+            helper.assertTrue(box != null && box.getItem(13).is(ZSSRegistries.getItem("dungeon_key"))
                             && box.getItem(13).getCount() == 1 && level.isEmptyBlock(chest.above()),
                     "The key must already be in a real chest before any interaction");
 
@@ -2708,9 +2713,9 @@ public final class PuzzleChamberGameTests {
                                                     BlockPos chestPos, BlockPos doorPos, String label) {
         helper.assertTrue(level.getBlockState(chestPos).is(Blocks.CHEST)
                         && level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest
-                        && chest.getItem(13).is(ZSSRegistries.getItem("small_key"))
+                        && chest.getItem(13).is(ZSSRegistries.getItem("dungeon_key"))
                         && chest.getItem(13).getCount() == 1,
-                label + " did not spawn Small Key Chest at " + chestPos);
+                label + " did not spawn Dungeon Key Chest at " + chestPos);
         ChestBlockEntity chest = (ChestBlockEntity) level.getBlockEntity(chestPos);
         ItemStack key = chest.removeItem(13, 1);
         player.setItemInHand(InteractionHand.MAIN_HAND, key);
@@ -2719,7 +2724,7 @@ public final class PuzzleChamberGameTests {
         helper.assertTrue(level.getBlockState(doorPos).getValue(DungeonIronDoorBlock.UNLOCKED)
                         && level.getBlockState(doorPos).getValue(DungeonIronDoorBlock.OPEN)
                         && player.getMainHandItem().isEmpty(),
-                label + " earned Small Key did not unlock DUNGEON_IRON_DOOR at " + doorPos);
+                label + " earned Dungeon Key did not unlock DUNGEON_IRON_DOOR at " + doorPos);
     }
 
     private static void smashPegsToTargets(ServerLevel level, PuzzleChamberCanvas canvas, FakePlayer player,
@@ -2781,7 +2786,7 @@ public final class PuzzleChamberGameTests {
             heard.clear();
             assertKeyChestAndUnlockDoor(helper, level, player, toWorld(c, BombChamberBuilder.V0_B1_KEY_CHEST),
                     toWorld(c, BombChamberBuilder.V0_B1_DOOR), "B1 sound");
-            helper.assertTrue(heard.isEmpty(), "Using a small key replayed the puzzle chime");
+            helper.assertTrue(heard.isEmpty(), "Using a dungeon key replayed the puzzle chime");
         } finally {
             MinecraftForge.EVENT_BUS.unregister(capture);
         }
@@ -3204,7 +3209,7 @@ public final class PuzzleChamberGameTests {
         helper.assertTrue(canWalk(level, c, stand, approach), "B2 cache switch must let the player leave");
         assertRawSightline(helper, level, player, toWorld(c, approach), cacheSwitch, "B2 return shot");
         helper.assertTrue(level.getBlockEntity(c.toWorld(east ? 2 : 28, 18, 11)) instanceof ChestBlockEntity key
-                        && key.getItem(13).isEmpty(), "Water cycles duplicated the small key");
+                        && key.getItem(13).isEmpty(), "Water cycles duplicated the dungeon key");
     }
 
     private static void assertConduitBlast(GameTestHelper helper, PuzzleChamberCanvas c, FakePlayer player,

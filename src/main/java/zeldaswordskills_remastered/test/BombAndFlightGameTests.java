@@ -222,7 +222,7 @@ public final class BombAndFlightGameTests {
         // Keep the distant cow's normal motion integration, without voluntary walking.
         far.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
         var drop = new ItemEntity(level, origin.x + 1, origin.y, origin.z, new ItemStack(Items.STICK));
-        var key = new ItemEntity(level, origin.x + 1, origin.y, origin.z, new ItemStack(ZSSRegistries.getItem("small_key")));
+        var key = new ItemEntity(level, origin.x + 1, origin.y, origin.z, new ItemStack(ZSSRegistries.getItem("dungeon_key")));
         key.getPersistentData().putLong("zeldaswordskills_remastered:whip_key_pos", start.asLong());
         for (var item : new ItemEntity[]{drop, key}) {
             item.setDeltaMovement(Vec3.ZERO);

@@ -26,6 +26,7 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.WorldGenerationContext;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -261,7 +262,7 @@ public final class FairyRootGameTests {
         var structure = registries.registryOrThrow(Registries.STRUCTURE).get(DungeonLootTables.id("fairy_root"));
         var placement = (RandomSpreadStructurePlacement) registries.registryOrThrow(Registries.STRUCTURE_SET)
                 .get(DungeonLootTables.id("fairy_roots")).placement();
-        helper.assertTrue(placement.spacing() == 30 && placement.separation() == 18, "Wrong root orb spacing");
+        helper.assertTrue(placement.spacing() == 28 && placement.separation() == 18, "Wrong root orb spacing");
         var biomes = registries.registryOrThrow(Registries.BIOME);
         helper.assertTrue(structure.biomes().size() == 2 && structure.biomes().contains(biomes.getHolderOrThrow(Biomes.CRIMSON_FOREST))
                 && structure.biomes().contains(biomes.getHolderOrThrow(Biomes.WARPED_FOREST)), "Wrong root orb biomes");
@@ -300,6 +301,11 @@ public final class FairyRootGameTests {
                         helper.assertTrue(column.getBlock(base + y).isAir(), "Natural terrain blocks platform clearance");
                     }
                 }
+                var terrain = carvedTerrain(level, generator, random, seed, chunk);
+                placeInTerrain(level, generator, terrain, start, seed, chunk);
+                BlockPos origin = new BlockPos(box.minX(), base, box.minZ());
+                if (!terrain.getBlockState(origin.offset(7, 0, 7)).is(ZSSRegistries.FAIRY_ROOT_CORE.get())) continue;
+                verifyNaturalRoot(helper, terrain, origin, box.maxY(), " (seed " + seed + ", chunk " + chunk + ")");
                 ZeldaSwordSkills_Remastered.LOGGER.info("Root orb generation verified: seed={} candidates={} box={}", seed, region + 1, box);
                 found = true;
             }
@@ -321,22 +327,20 @@ public final class FairyRootGameTests {
         var level = helper.getLevel().getServer().getLevel(Level.NETHER);
         var registries = level.registryAccess();
         var structure = registries.registryOrThrow(Registries.STRUCTURE).get(DungeonLootTables.id("fairy_root"));
-        var placement = (RandomSpreadStructurePlacement) registries.registryOrThrow(Registries.STRUCTURE_SET)
-                .get(DungeonLootTables.id("fairy_roots")).placement();
         var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
         long seed = 8482708318234910428L;
         var random = RandomState.create(generator.generatorSettings().value(),
                 registries.registryOrThrow(Registries.NOISE).asLookup(), seed);
         helper.assertTrue(structure.step() == GenerationStep.Decoration.SURFACE_STRUCTURES, "Root must generate before ore decoration");
 
-        // These three starts passed the noise check on the failing seed. Only the middle one survived carving.
+        // Keep these fixed cave regression sites independent of the current grid tested above.
+        // All three passed the noise check, but only the middle one survived carving.
         record Site(BlockPos support, boolean intact) {}
         for (var site : List.of(new Site(new BlockPos(44344, 53, 41898), false),
                 new Site(new BlockPos(43864, 59, 49082), true),
                 new Site(new BlockPos(40352, 50, 53309), false))) {
             var chunk = new ChunkPos(site.support());
             String where = " (seed " + seed + ", chunk " + chunk + ")";
-            helper.assertTrue(placement.getPotentialStructureChunk(seed, chunk.x, chunk.z).equals(chunk), "Root candidate moved" + where);
             var start = structure.generate(registries, generator, generator.getBiomeSource(), random,
                     level.getStructureManager(), seed, chunk, 0, level, structure.biomes()::contains);
             helper.assertTrue(start.isValid(), "Natural cave no longer selected" + where);
@@ -349,9 +353,7 @@ public final class FairyRootGameTests {
             helper.assertTrue(site.intact() ? support.is(Blocks.NETHERRACK) : support.is(Blocks.CAVE_AIR),
                     "Unexpected support at " + site.support() + ": " + support + where);
             var before = BlockPos.betweenClosedStream(box).map(terrain::getBlockState).toList();
-            start.placeInChunk(terrain, level.structureManager().forWorldGenRegion(terrain), generator, RandomSource.create(seed),
-                    new BoundingBox(chunk.getMinBlockX(), level.getMinBuildHeight(), chunk.getMinBlockZ(),
-                            chunk.getMaxBlockX(), level.getMaxBuildHeight() - 1, chunk.getMaxBlockZ()), chunk);
+            placeInTerrain(level, generator, terrain, start, seed, chunk);
             if (!site.intact()) {
                 helper.assertTrue(before.equals(BlockPos.betweenClosedStream(box).map(terrain::getBlockState).toList()),
                         "Root modified a carved-out site" + where);
@@ -361,6 +363,13 @@ public final class FairyRootGameTests {
             ZeldaSwordSkills_Remastered.LOGGER.info("Root orb placed in generated Nether terrain: seed={} origin={}", seed, origin);
         }
         helper.succeed();
+    }
+
+    private static void placeInTerrain(ServerLevel level, NoiseBasedChunkGenerator generator, WorldGenRegion terrain,
+                                       StructureStart start, long seed, ChunkPos chunk) {
+        start.placeInChunk(terrain, level.structureManager().forWorldGenRegion(terrain), generator, RandomSource.create(seed),
+                new BoundingBox(chunk.getMinBlockX(), level.getMinBuildHeight(), chunk.getMinBlockZ(),
+                        chunk.getMaxBlockX(), level.getMaxBuildHeight() - 1, chunk.getMaxBlockZ()), chunk);
     }
 
     private static void verifyNaturalRoot(GameTestHelper helper, WorldGenRegion terrain, BlockPos origin, int topY, String where) {

@@ -37,14 +37,15 @@ public class WizzrobeCreature extends LegacyCreature implements RangedAttackMob 
         bossBar = kind == Kind.WIZZROBE_GRAND
                 ? new ServerBossEvent(getDisplayName(), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS)
                 : null;
-        if (kind == Kind.WIZZROBE_GRAND) setNoGravity(true);
+        boolean grand = kind == Kind.WIZZROBE_GRAND;
+        if (grand) setNoGravity(true);
+        // Mob calls registerGoals before LegacyCreature has assigned its kind.
+        if (!level.isClientSide) goalSelector.addGoal(2, new RangedAttackGoal(this, .75D,
+                grand ? 20 : 40, grand ? 40 : 60, grand ? 24.0F : 16.0F));
     }
 
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(2, new RangedAttackGoal(this, .75D,
-                kind() == Kind.WIZZROBE_GRAND ? 20 : 40, kind() == Kind.WIZZROBE_GRAND ? 40 : 60,
-                kind() == Kind.WIZZROBE_GRAND ? 24.0F : 16.0F));
         goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, .7D));
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 24.0F));
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));

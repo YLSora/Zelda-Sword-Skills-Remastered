@@ -3,13 +3,16 @@ package zeldaswordskills_remastered.test;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.decoration.Painting;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cow;
@@ -39,6 +42,7 @@ import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
 import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.capability.ZSSPlayerData;
 import zeldaswordskills_remastered.entity.FairyCreature;
+import zeldaswordskills_remastered.entity.projectile.SwordBeam;
 import zeldaswordskills_remastered.item.ProgressionItem;
 import zeldaswordskills_remastered.progression.AcquisitionService;
 import zeldaswordskills_remastered.quest.QuestService;
@@ -53,21 +57,6 @@ import java.util.UUID;
 @PrefixGameTestTemplate(false)
 public final class AcquisitionGameTests {
     private AcquisitionGameTests() {
-    }
-
-    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
-    public static void startingHouseIsGrantedOnce(GameTestHelper helper) {
-        FakePlayer player = player(helper, "2897f9f1-8d27-44d2-907c-f3036838d42d", "[ZSS_Acquisition_Start]");
-        ZSSPlayerData data = ZSSCapabilities.get(player).orElseThrow(() -> new AssertionError("Starting reward capability missing"));
-        AcquisitionService.initializePlayer(player, data);
-        AcquisitionService.initializePlayer(player, data);
-        helper.assertTrue(data.receivedStartingGear() && count(player, ZSSRegistries.getItem("links_house")) == 1,
-                "Link's House was missing or granted more than once");
-        ZSSPlayerData deathCopy = new ZSSPlayerData();
-        deathCopy.copyFrom(data);
-        deathCopy.resetLearnedSkills();
-        helper.assertTrue(deathCopy.receivedStartingGear(), "Death-only capability copy lost the starting reward marker");
-        helper.succeed();
     }
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
@@ -190,28 +179,43 @@ public final class AcquisitionGameTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.TEMPERED_SWORD.get()));
         WitherSkeleton victim = EntityType.WITHER_SKELETON.create(helper.getLevel());
         helper.assertTrue(victim != null, "Hostile test entity factory failed");
-        for (int kill = 0; kill < 300; kill++) AcquisitionService.recordTemperedSwordKill(player, victim);
+        player.getMainHandItem().getOrCreateTag().putInt("zss_kills", 298);
+        victim.setPos(player.position());
+        victim.hurt(player.damageSources().playerAttack(player), 1000);
+        helper.assertTrue(player.getMainHandItem().getOrCreateTag().getInt("zss_kills") == 299,
+                "A vanilla enemy must count exactly once");
         helper.assertTrue(!AcquisitionService.interact(player, poolFairy(helper), InteractionHand.MAIN_HAND),
-                "Tempered Sword upgraded before exceeding 300 kills");
-        AcquisitionService.recordTemperedSwordKill(player, victim);
+                "Tempered Sword upgraded before 300 kills");
+        var chu = ZSSRegistries.CHU_GREEN.get().create(helper.getLevel());
+        chu.setPos(player.position());
+        var spin = ResourceKey.create(Registries.DAMAGE_TYPE, ZSSContentIds.SPIN_ATTACK);
+        chu.hurt(new DamageSource(helper.getLevel().registryAccess()
+                .registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(spin), player), 1000);
+        helper.assertTrue(player.getMainHandItem().getOrCreateTag().getInt("zss_kills") == 300,
+                "A sword skill kill on a mod enemy must reach the 300 threshold");
         var tooltip = new java.util.ArrayList<net.minecraft.network.chat.Component>();
         player.getMainHandItem().getItem().appendHoverText(player.getMainHandItem(), helper.getLevel(), tooltip,
                 net.minecraft.world.item.TooltipFlag.NORMAL);
-        helper.assertTrue(tooltip.stream().anyMatch(line -> line.getString().contains("301")),
+        helper.assertTrue(tooltip.stream().anyMatch(line -> line.getString().contains("300 / 300")),
                 "Tempered Sword tooltip omitted the kill count");
         helper.assertTrue(AcquisitionService.interact(player, poolFairy(helper), InteractionHand.MAIN_HAND)
                         && player.getMainHandItem().is(ZSSRegistries.GOLDEN_SWORD.get()),
                 "Qualified Tempered Sword did not upgrade to the Golden Sword");
 
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.getItem("hero_bow")));
-        add(player, Items.EMERALD, 384);
+        add(player, Items.EMERALD, 63);
+        AcquisitionService.interact(player, poolFairy(helper), InteractionHand.MAIN_HAND);
+        helper.assertTrue(count(player, Items.EMERALD) == 63
+                && zeldaswordskills_remastered.item.ZeldaCombatItems.HeroBow.upgradeLevel(player.getMainHandItem()) == 1,
+                "An unaffordable upgrade must not charge emeralds or upgrade the bow");
+        add(player, Items.EMERALD, 1);
         helper.assertTrue(AcquisitionService.interact(player, poolFairy(helper), InteractionHand.MAIN_HAND)
                         && zeldaswordskills_remastered.item.ZeldaCombatItems.HeroBow.upgradeLevel(player.getMainHandItem()) == 2
-                        && count(player, Items.EMERALD) == 0, "First bow upgrade must consume 384 emeralds");
-        add(player, Items.EMERALD, 576);
+                        && count(player, Items.EMERALD) == 0, "First bow upgrade must consume 64 emeralds");
+        add(player, Items.EMERALD, 128);
         helper.assertTrue(AcquisitionService.interact(player, poolFairy(helper), InteractionHand.MAIN_HAND)
                         && zeldaswordskills_remastered.item.ZeldaCombatItems.HeroBow.upgradeLevel(player.getMainHandItem()) == 3
-                        && count(player, Items.EMERALD) == 0, "Final bow upgrade must consume 576 emeralds");
+                        && count(player, Items.EMERALD) == 0, "Final bow upgrade must consume 128 emeralds");
         helper.assertTrue(!AcquisitionService.interact(player, poolFairy(helper), InteractionHand.MAIN_HAND), "Max bow upgraded twice");
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.getItem("slingshot")));
         player.setShiftKeyDown(true);
@@ -221,6 +225,32 @@ public final class AcquisitionGameTests {
                         && count(player, Items.EMERALD) == 0, "Fairy enchantment must use Bonus Hearts and emeralds");
         helper.assertTrue(!AcquisitionService.interact(player, poolFairy(helper), InteractionHand.MAIN_HAND), "Unchanged enchantment consumed more resources");
         player.setShiftKeyDown(false);
+        helper.succeed();
+    }
+
+    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
+    public static void temperedSwordCreditsOnlyItsOwnHostileKills(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = player(helper, "a493b6a2-893b-4aad-981d-c5c8da70dff9", "TemperedKills");
+        var sword = new ItemStack(ZSSRegistries.TEMPERED_SWORD.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, sword);
+        var melee = player.damageSources().playerAttack(player);
+        var arrow = new net.minecraft.world.entity.projectile.Arrow(level, player);
+        var arrowHit = player.damageSources().arrow(arrow, player);
+        var beam = new SwordBeam(level, player, 10, 8, false);
+        var beamHit = player.damageSources().thrown(beam, player);
+        player.setItemInHand(InteractionHand.MAIN_HAND, sword.copy());
+        helper.spawn(EntityType.COW, 2, 1, 1).die(melee);
+        helper.spawn(ZSSRegistries.FAIRY.get(), 2, 1, 2).die(melee);
+        helper.spawn(EntityType.ZOMBIE, 2, 1, 3).die(arrowHit);
+        helper.spawn(EntityType.ZOMBIE, 2, 1, 4).die(beamHit);
+        helper.assertTrue(player.getMainHandItem().getOrCreateTag().getInt("zss_kills") == 0,
+                "Non-hostile victims, arrows and a different sword's beam must not count");
+        player.setItemInHand(InteractionHand.MAIN_HAND, sword);
+        helper.spawn(ZSSRegistries.SKULLTULA.get(), 3, 1, 1).die(beamHit);
+        helper.assertTrue(sword.getOrCreateTag().getInt("zss_kills") == 1,
+                "A beam must count for the Tempered Sword which fired it");
+        beam.discard();
         helper.succeed();
     }
 

@@ -16,15 +16,18 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
 import zeldaswordskills_remastered.block.DungeonBlocks;
 import zeldaswordskills_remastered.block.entity.StageNineBlockEntities;
+import zeldaswordskills_remastered.block.entity.StageNineBlockEntities.DungeonCore;
 import zeldaswordskills_remastered.entity.CreatureSpawnRules;
 import zeldaswordskills_remastered.entity.projectile.ThrownBomb;
 import zeldaswordskills_remastered.world.ZSSWorldData;
@@ -39,6 +42,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /** Server-authoritative lifecycle for a generated dungeon core and its explicitly linked boss. */
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = ZeldaSwordSkills_Remastered.MOD_ID)
@@ -61,6 +66,46 @@ public final class DungeonController {
         if (boss || reinforcement) {
             living.addEffect(new MobEffectInstance(MobEffects.GLOWING, Integer.MAX_VALUE, 0, false, true, true));
         }
+    }
+
+    @SubscribeEvent
+    public static void peacefulBossRemoval(EntityLeaveLevelEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || level.getDifficulty() != Difficulty.PEACEFUL
+                || event.getEntity().getRemovalReason() != Entity.RemovalReason.DISCARDED
+                || !(event.getEntity() instanceof DungeonBoss boss)) return;
+        BlockPos pos = boss.dungeonCorePos().orElse(null);
+        if (pos == null || !(level.getBlockEntity(pos) instanceof DungeonCore core)
+                || !core.bossUuids().contains(event.getEntity().getUUID())) return;
+        // Mob.checkDespawn can run before the core gets a tick at peaceful difficulty.
+        core.cancelBattle();
+        core.removeBoss(event.getEntity().getUUID());
+    }
+
+    static boolean discardParticipants(ServerLevel level, DungeonCore core,
+                                       Collection<UUID> reinforcements, Consumer<UUID> untrack) {
+        boolean missing = discardLoaded(level, core.bossUuids(), core::removeBoss);
+        missing |= discardLoaded(level, reinforcements, untrack);
+        if (!missing) return true;
+        // Retain unloaded participants while cancelling. Only retire stale IDs after all
+        // entity sections of the arena have loaded again, never during a live fight.
+        if (level.getDifficulty() == Difficulty.PEACEFUL) return false;
+        BlockPos min = DungeonArena.minimum(core);
+        int span = core.arenaWidth() - 1;
+        return ChunkPos.rangeClosed(new ChunkPos(min), new ChunkPos(min.offset(span, 0, span)))
+                .allMatch(chunk -> level.areEntitiesLoaded(chunk.toLong()));
+    }
+
+    private static boolean discardLoaded(ServerLevel level, Collection<UUID> ids, Consumer<UUID> untrack) {
+        boolean missing = false;
+        for (UUID id : ids) {
+            Entity participant = level.getEntity(id);
+            if (participant == null) missing = true;
+            else {
+                participant.discard();
+                untrack.accept(id);
+            }
+        }
+        return missing;
     }
 
     public static void tick(ServerLevel level, StageNineBlockEntities.DungeonCore core) {
@@ -93,13 +138,18 @@ public final class DungeonController {
             DesertEncounter.tick(level, core);
             return;
         }
+        if (level.getDifficulty() == Difficulty.PEACEFUL && !core.bossUuids().isEmpty()) core.cancelBattle();
+        if (core.battleCancelling()) {
+            if (discardParticipants(level, core, List.of(), core::removeBoss)) core.resetBossBattle();
+            return;
+        }
+        if (level.getDifficulty() == Difficulty.PEACEFUL) return;
         List<Mob> active = activeBosses(level, core);
         if (!active.isEmpty()) {
             tickEncounter(level, core, active.get(0));
             return;
         }
-        if (level.getDifficulty() == Difficulty.PEACEFUL
-                || level.getGameTime() % CHECK_INTERVAL_TICKS != 0L) return;
+        if (level.getGameTime() % CHECK_INTERVAL_TICKS != 0L) return;
         BlockPos pos = core.getBlockPos();
         AABB activationArea = AABB.ofSize(Vec3.atCenterOf(pos), ACTIVATION_RANGE * 2.0D, 4.0D,
                 ACTIVATION_RANGE * 2.0D);
@@ -110,7 +160,7 @@ public final class DungeonController {
 
     public static Optional<Mob> spawnBoss(ServerLevel level,
                                                      StageNineBlockEntities.DungeonCore core) {
-        if (core.getLevel() != level || core.completed() || level.getDifficulty() == Difficulty.PEACEFUL) {
+        if (core.getLevel() != level || core.completed() || core.battleCancelling() || level.getDifficulty() == Difficulty.PEACEFUL) {
             return Optional.empty();
         }
         List<Mob> active = activeBosses(level, core);
@@ -172,9 +222,14 @@ public final class DungeonController {
         }
         core.setBosses(bosses.stream().map(Entity::getUUID).toList());
         beginEncounter(level, core, dungeon);
-        level.players().stream().filter(player -> player.distanceToSqr(core.getBlockPos().getCenter()) <= 32 * 32)
-                .forEach(player -> ZSSAdvancementService.bossStarted(player));
+        playersInside(level, core).forEach(ZSSAdvancementService::bossStarted);
         return Optional.of(bosses.get(0));
+    }
+
+    private static Stream<ServerPlayer> playersInside(ServerLevel level, DungeonCore core) {
+        AABB interior = DungeonArena.interior(core);
+        return level.players().stream().filter(player -> player.isAlive() && !player.isSpectator()
+                && interior.contains(player.getBoundingBox().getCenter()));
     }
 
     public static boolean completeBoss(Mob boss) {
@@ -186,6 +241,8 @@ public final class DungeonController {
                 || core.completed() || core.dungeonType().orElse(null) != dungeon
                 || !core.bossUuids().contains(boss.getUUID())) return false;
         core.removeBoss(boss.getUUID());
+        if (level.getDifficulty() == Difficulty.PEACEFUL) core.cancelBattle();
+        if (core.battleCancelling()) return false;
         if (dungeon == DungeonType.FOREST || dungeon == DungeonType.ICE || dungeon == DungeonType.WATER || dungeon == DungeonType.DESERT) return false;
         if (!core.bossUuids().isEmpty() || !core.fireReinforcements().isEmpty()) return false;
         finishEncounter(level, core, dungeon);
@@ -210,9 +267,7 @@ public final class DungeonController {
         }
         DungeonBlocks.setSealed(level, core.getBlockPos(), false);
         placeWarpStone(level, core, dungeon);
-        Vec3 center = core.getBlockPos().getCenter();
-        level.players().stream().filter(player -> player.distanceToSqr(center) <= 32 * 32)
-                .forEach(player -> {
+        playersInside(level, core).forEach(player -> {
                     if (swordTemple) player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
                             "message.zeldaswordskills_remastered.forest_sword_call"));
                     ZSSCapabilities.get(player).ifPresent(data -> {

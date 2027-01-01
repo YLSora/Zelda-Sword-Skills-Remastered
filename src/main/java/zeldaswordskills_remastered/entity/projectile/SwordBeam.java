@@ -13,6 +13,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -51,6 +52,7 @@ public final class SwordBeam extends Projectile {
     private boolean piercing;
     private boolean decayOnPierce = true;
     private boolean reflected;
+    private ItemStack firingSword = ItemStack.EMPTY;
     private FatalStrike.Attempt focusAttempt;
     private final Set<Integer> hitEntities = new HashSet<>();
 
@@ -71,6 +73,7 @@ public final class SwordBeam extends Projectile {
                      float scale, boolean fierceDeity) {
         super(ZSSRegistries.SWORD_BEAM.get(), level);
         setOwner(owner);
+        firingSword = owner.getMainHandItem();
         setNoGravity(true);
         this.damage = Math.max(0.0F, damage);
         this.maximumRange = Math.max(1.0F, maximumRange);
@@ -260,6 +263,11 @@ public final class SwordBeam extends Projectile {
         float targetPitch = (float) (Mth.atan2(movement.y, horizontal) * Mth.RAD_TO_DEG);
         setXRot(targetPitch);
         xRotO = targetPitch;
+    }
+
+    /** Keep the original stack identity so swapping swords mid-flight cannot transfer a kill. */
+    public boolean wasFiredFrom(ItemStack sword) {
+        return !reflected && firingSword == sword;
     }
 
     private void spawnTrailParticles(Vec3 velocity) {

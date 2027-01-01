@@ -31,6 +31,7 @@ import zeldaswordskills_remastered.client.PedestalRenderer;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.item.ProgressionItem;
+import zeldaswordskills_remastered.item.ZeldaCombatItems;
 import zeldaswordskills_remastered.worldgen.DungeonType;
 
 @Mod.EventBusSubscriber(modid = ZeldaSwordSkills_Remastered.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
@@ -106,7 +107,7 @@ public final class ZSSClient {
             ItemProperties.register(ZSSRegistries.getItem("hero_bow"),
                     ResourceLocation.withDefaultNamespace("pull"), (stack, level, living, seed) -> {
                         if (living == null || !living.isUsingItem() || living.getUseItem() != stack) return 0.0F;
-                        return (stack.getUseDuration() - living.getUseItemRemainingTicks()) / 20.0F;
+                        return ZeldaCombatItems.HeroBow.drawProgress(stack, living.getTicksUsingItem());
                     });
             ItemBlockRenderTypes.setRenderLayer(ZSSRegistries.BOMB_FLOWER.get(), RenderType.cutout());
             ItemBlockRenderTypes.setRenderLayer(ZSSRegistries.CERAMIC_JAR.get(), RenderType.cutout());

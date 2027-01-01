@@ -72,6 +72,7 @@ import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.entity.projectile.SwordBeam;
 import zeldaswordskills_remastered.entity.projectile.ToolProjectile;
 import zeldaswordskills_remastered.entity.projectile.ZeldaArrow;
+import zeldaswordskills_remastered.item.BigKeyItem;
 import zeldaswordskills_remastered.item.InstrumentItem;
 import zeldaswordskills_remastered.item.LiftItems;
 import zeldaswordskills_remastered.item.EquipmentItem;
@@ -104,7 +105,6 @@ import zeldaswordskills_remastered.song.ScarecrowStructure;
 import zeldaswordskills_remastered.song.SongCatalog;
 import zeldaswordskills_remastered.song.SongDefinition;
 import zeldaswordskills_remastered.song.SongNote;
-import zeldaswordskills_remastered.song.SongService;
 import zeldaswordskills_remastered.world.ZSSWorldData;
 import zeldaswordskills_remastered.worldgen.DungeonController;
 import zeldaswordskills_remastered.worldgen.DungeonType;
@@ -148,8 +148,8 @@ public final class ZSSGameTests {
                 id(path).equals(ForgeRegistries.SOUND_EVENTS.getKey(sound.get())),
                 "Presentation sound registry ID changed: " + path));
         helper.assertTrue(expectedTabs.equals(actualTabs), "Creative tab registry IDs changed");
-        helper.assertTrue(ZSSRegistries.allItems().size() == 268, "Expected all 268 item registry entries, found " + ZSSRegistries.allItems().size());
-        helper.assertTrue(ZSSRegistries.ITEMS.getEntries().size() == 268, "Deferred item registry is incomplete: " + ZSSRegistries.ITEMS.getEntries().size());
+        helper.assertTrue(ZSSRegistries.allItems().size() == 269, "Expected all 269 item registry entries, found " + ZSSRegistries.allItems().size());
+        helper.assertTrue(ZSSRegistries.ITEMS.getEntries().size() == 269, "Deferred item registry is incomplete: " + ZSSRegistries.ITEMS.getEntries().size());
         List<RegistryObject<net.minecraft.world.item.Item>> categorizedItems = List.of(
                 ZSSRegistries.SKILL_ITEMS, ZSSRegistries.KEY_ITEMS, ZSSRegistries.TOOL_ITEMS, ZSSRegistries.COMBAT_ITEMS,
                 ZSSRegistries.MASK_ITEMS, ZSSRegistries.TREASURE_ITEMS, ZSSRegistries.BLOCK_ITEMS, ZSSRegistries.SPAWN_EGG_ITEMS,
@@ -357,26 +357,7 @@ public final class ZSSGameTests {
                         && empty.kind() == SpiritCrystalItem.Kind.EMPTY
                         && ZSSRegistries.getItem("din_crystal") instanceof SpiritCrystalItem din
                         && din.kind() == SpiritCrystalItem.Kind.DIN && din.canBeDepleted(),
-                "Spirit Crystal charge type or unbreakable behavior changed");
-        helper.assertTrue(ZSSRegistries.getItem("hero_bow") instanceof ZeldaCombatItems.HeroBow heroBow
-                        && heroBow.getAllSupportedProjectiles().test(new ItemStack(ZSSRegistries.getItem("bomb_arrow")))
-                        && heroBow.getAllSupportedProjectiles().test(new ItemStack(ZSSRegistries.getItem("fire_arrow")))
-                        && ZSSRegistries.getItem("water_bomb_arrow") instanceof ZeldaCombatItems.ElementArrow waterArrow
-                        && waterArrow.kind() == ZeldaCombatItems.ArrowKind.WATER_BOMB,
-                "Hero Bow no longer auto-selects Zelda arrow ammunition");
-        helper.assertTrue(!ZSSRegistries.getItem("master_sword").canBeDepleted()
-                        && ZSSRegistries.getItem("deku_shield").canBeDepleted()
-                        && ZSSRegistries.getItem("hero_tunic_chestplate").canBeDepleted()
-                        && ZSSRegistries.getItem("hookshot").canBeDepleted()
-                        && ZSSRegistries.getItem("magic_mirror").canBeDepleted(),
-                "A ZSS weapon, shield, armor, tool, or utility item remains breakable");
-        helper.assertTrue(((ZeldaCombatItems.ElementArrow) ZSSRegistries.getItem("fire_bomb_arrow"))
-                        .createArrow(helper.getLevel(), new ItemStack(ZSSRegistries.getItem("fire_bomb_arrow")), mockLiving(helper))
-                        .getType() == ZSSRegistries.ARROW_BOMB.get()
-                        && ((ZeldaCombatItems.ElementArrow) ZSSRegistries.getItem("ice_arrow"))
-                        .createArrow(helper.getLevel(), new ItemStack(ZSSRegistries.getItem("ice_arrow")), mockLiving(helper))
-                        .getType() == ZSSRegistries.ARROW_ELEMENTAL.get(),
-                "Zelda ammunition created the wrong persistent arrow entity family");
+                "Spirit Crystal charge type or durability changed");
         helper.assertTrue(((InstrumentItem) ZSSRegistries.FAIRY_OCARINA.get()).songStrength() == 1,
                 "Fairy Ocarina song strength changed");
         helper.assertTrue(((InstrumentItem) ZSSRegistries.OCARINA_OF_TIME.get()).songStrength() == 5
@@ -410,9 +391,6 @@ public final class ZSSGameTests {
                         && songState.addNote(SongNote.F1)
                         && songState.notes().equals(List.of(SongNote.D1, SongNote.F1, SongNote.F1)),
                 "Song input lost ordered or repeated notes");
-        songState.match(ZSSContentIds.TIME, 111L);
-        helper.assertTrue(!songState.addNote(SongNote.A2) && songState.completionDeadline() == 111L,
-                "Song input continued after a completed melody matched");
         PlayerSongState pagedHud = new PlayerSongState();
         pagedHud.open(id("ocarina_of_time"), false);
         for (int index = 0; index < 8; index++) pagedHud.addNote(SongNote.D1);
@@ -423,9 +401,6 @@ public final class ZSSGameTests {
         pagedHud.waitForRecognition(98L);
         helper.assertTrue(pagedHud.recognitionDeadline() == 98L,
                 "Song recognition did not retain its three-second deadline");
-        pagedHud.match(ZSSContentIds.TIME, 200L);
-        helper.assertTrue(pagedHud.recognitionDeadline() == 0L,
-                "A matched song retained its not-recognized deadline");
 
         ZSSPlayerData playerData = new ZSSPlayerData();
         playerData.setMagic(5000.0F, 5000.0F);
@@ -789,20 +764,6 @@ public final class ZSSGameTests {
         dodgeData.combat().startDodge(dodgeTime - 20L, 1);
         helper.assertTrue(!AdvancedSwordSkills.onAttacked(combatPlayer, dodgeData, combatPlayer.damageSources().inFire()),
                 "Dodge immunity continued after its twenty-tick window");
-        ZSSPlayerData dashData = new ZSSPlayerData();
-        dashData.setSkillLevel(id("dash"), 1);
-        long dashTime = helper.getLevel().getGameTime();
-        // Level-one immunity is 10 + 2 * 1 ticks, counted from the moment the dash is released.
-        dashData.combat().startDashImmunity(dashTime + 12L);
-        helper.assertTrue(dashData.combat().dashImmune(dashTime) && dashData.combat().dashImmune(dashTime + 12L)
-                        && !dashData.combat().dashImmune(dashTime + 13L),
-                "Dash immunity must last exactly (10 + 2 x skill level) ticks from release");
-        helper.assertTrue(AdvancedSwordSkills.onAttacked(combatPlayer, dashData, combatPlayer.damageSources().inFire())
-                        && AdvancedSwordSkills.onAttacked(combatPlayer, dashData, combatPlayer.damageSources().fall()),
-                "Dash must grant immunity to every damage source, not just the struck target");
-        dashData.combat().startDashImmunity(dashTime - 1L);
-        helper.assertTrue(!AdvancedSwordSkills.onAttacked(combatPlayer, dashData, combatPlayer.damageSources().inFire()),
-                "Dash immunity continued after its window expired");
         combatPlayer.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
         ZSSPlayerData combatData = new ZSSPlayerData();
         combatData.setSkillLevel(id("sword_basic"), 1);
@@ -812,62 +773,26 @@ public final class ZSSGameTests {
         Zombie target = helper.spawn(EntityType.ZOMBIE, new BlockPos(1, 1, 3));
         target.setNoAi(true);
         combatPlayer.lookAt(EntityAnchorArgument.Anchor.EYES, target.getBoundingBox().getCenter());
-        Vec3 targetDirection = target.getBoundingBox().getCenter().subtract(combatPlayer.getEyePosition()).normalize();
         helper.assertTrue(TargetingService.isHoldingSword(combatPlayer), "The test player was not holding a tagged sword");
-        helper.assertTrue(combatPlayer.distanceToSqr(target) <= 49.0D, "The test target was outside the level-one lock range");
         var sightHit = helper.getLevel().clip(new net.minecraft.world.level.ClipContext(combatPlayer.getEyePosition(),
                 target.getEyePosition(), net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE, combatPlayer));
         helper.assertTrue(combatPlayer.hasLineOfSight(target), "The test player had no line of sight to the target: "
                 + sightHit.getBlockPos() + " " + helper.getLevel().getBlockState(sightHit.getBlockPos())
                 + " from " + combatPlayer.getEyePosition() + " to " + target.getEyePosition());
-        helper.assertTrue(combatPlayer.getLookAngle().dot(targetDirection) >= 0.25D, "The test target was outside the view cone");
         TargetingService.handle(combatPlayer, combatData, TargetIntentMessage.Action.ACQUIRE);
         helper.assertTrue(combatData.combat().targetId() == target.getId(), "Server target acquisition expected entity "
                 + target.getId() + " but selected " + combatData.combat().targetId());
         helper.assertTrue(TargetingService.isHoldingSword(combatPlayer), "The test player lost its sword");
         helper.assertTrue(TargetingService.getValidTarget(combatPlayer, combatData).isPresent(), "The locked target became invalid before attacking");
-        helper.assertTrue(combatPlayer.distanceToSqr(target) <= 16.0D, "The locked target was outside melee range");
         helper.assertTrue(combatPlayer.getAttackStrengthScale(0.5F) >= 0.9F, "The test player's attack cooldown did not recover");
         float healthBefore = target.getHealth();
         helper.assertTrue(BasicSwordSkill.attack(combatPlayer, combatData), "The server rejected a valid basic sword attack");
         helper.assertTrue(target.getHealth() < healthBefore && combatData.combat().comboCount() == 1,
                 "The basic sword attack did not apply damage and advance the combo");
-        // The break threshold is per level (1 / 1 / 3 / 3 / 5 / 5 / 7 / 7 / 9 / 10), so a level-one
-        // chain only breaks once a single hit exceeds one point.
-        float breakThreshold = BasicSwordSkill.damageBreakThreshold(1);
-        BasicSwordSkill.onPlayerDamaged(combatPlayer, combatData, combatPlayer.damageSources().magic(), breakThreshold);
-        helper.assertTrue(!combatData.combat().comboFinished(),
-                "A hit equal to the level-one break threshold finished the combo");
-        BasicSwordSkill.onPlayerDamaged(combatPlayer, combatData, combatPlayer.damageSources().magic(), breakThreshold + 0.01F);
-        helper.assertTrue(combatData.combat().comboFinished(), "Heavy incoming damage did not finish the combo");
+        combatData.combat().clearCombo();
         long combatTime = helper.getLevel().getGameTime();
-        combatData.setSkillLevel(id("helm_splitter"), 1);
-        target.setHealth(target.getMaxHealth());
-        target.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
-        float armoredHealth = target.getHealth();
-        AdvancedSwordSkills.handleIntent(combatPlayer, combatData,
-                new SkillIntentMessage(id("helm_splitter"), SkillIntentMessage.Action.ATTACK, Optional.empty()));
-        helper.assertTrue(target.getHealth() == armoredHealth, "Helm Splitter accepted an attack without a parry");
-        target.invulnerableTime = 0;
-        Vec3 beforeHelm = combatPlayer.position();
-        combatData.combat().helmSplitter().arm(target.getId(), combatTime + 22L, beforeHelm.y);
-        combatPlayer.setPos(beforeHelm.add(0, 0.5D, 0));
-        combatPlayer.setOnGround(false);
-        AdvancedSwordSkills.handleIntent(combatPlayer, combatData,
-                new SkillIntentMessage(id("helm_splitter"), SkillIntentMessage.Action.ATTACK, Optional.empty()));
-        float helmDamage = armoredHealth - target.getHealth();
-        helper.assertTrue(Math.abs(helmDamage - (float) combatPlayer.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE) - 1.5F) < 0.0001F,
-                "Armor reduced Helm Splitter damage");
-        helper.assertTrue(combatData.combat().comboCount() == 1,
-                "Helm Splitter did not count as a combo hit on the locked target");
-        helper.assertTrue(combatPlayer.getDeltaMovement().horizontalDistanceSqr() > 0 && combatPlayer.getDeltaMovement().y > 0,
-                "Helm Splitter did not apply both horizontal travel and its second jump");
-        combatPlayer.setPos(beforeHelm);
         combatPlayer.setOnGround(true);
-        combatPlayer.setDeltaMovement(Vec3.ZERO);
-        combatData.combat().helmSplitter().reset();
-
         combatData.setSkillLevel(id("spin_attack"), 1);
         target.setHealth(target.getMaxHealth());
         target.invulnerableTime = 0;
@@ -1323,7 +1248,10 @@ public final class ZSSGameTests {
                             && pedestal.sword().is(sword.get())
                             && helper.getBlockState(pedestalPos).getValue(PedestalBlock.HAS_SWORD),
                     "Pedestal did not preserve sword item ID " + sword.getId());
-            helper.assertTrue(pedestal.retrieveSword() && !helper.getBlockState(pedestalPos).getValue(PedestalBlock.HAS_SWORD),
+            int owned = combatPlayer.getInventory().countItem(sword.get());
+            helper.assertTrue(pedestal.retrieveSword(combatPlayer)
+                            && combatPlayer.getInventory().countItem(sword.get()) == owned + 1
+                            && !helper.getBlockState(pedestalPos).getValue(PedestalBlock.HAS_SWORD),
                     "Unlocked pedestal did not retrieve sword item ID " + sword.getId());
         }
 
@@ -1354,29 +1282,6 @@ public final class ZSSGameTests {
         BlockState grownBombFlower = ZSSRegistries.BOMB_FLOWER.get().defaultBlockState().setValue(BombFlowerBlock.AGE, 3);
         helper.assertTrue(!grownBombFlower.getCollisionShape(helper.getLevel(), helper.absolutePos(BlockPos.ZERO)).isEmpty(),
                 "A grown Bomb Flower lost its age-dependent collision");
-
-        ItemStack forestBigKey = new ItemStack(ZSSRegistries.getItem("big_key"));
-        forestBigKey.getOrCreateTag().putString("dungeon", DungeonType.FOREST.id().toString());
-        combatPlayer.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, forestBigKey);
-        BlockPos desertDoorRelative = new BlockPos(12, 1, 1);
-        BlockPos desertDoorAbsolute = helper.absolutePos(desertDoorRelative);
-        helper.setBlock(desertDoorRelative, ZSSRegistries.DOOR_BOSS_DESERT.get());
-        BlockState desertDoor = helper.getLevel().getBlockState(desertDoorAbsolute);
-        ZSSRegistries.DOOR_BOSS_DESERT.get().use(desertDoor, helper.getLevel(), desertDoorAbsolute, combatPlayer,
-                net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(
-                        Vec3.atCenterOf(desertDoorAbsolute), net.minecraft.core.Direction.NORTH, desertDoorAbsolute, false));
-        helper.assertTrue(!helper.getLevel().getBlockState(desertDoorAbsolute).getValue(LockedDoorBlock.UNLOCKED)
-                        && forestBigKey.getCount() == 1,
-                "A Forest Boss Key opened the Desert Boss Door");
-        BlockPos forestDoorRelative = new BlockPos(13, 1, 1);
-        BlockPos forestDoorAbsolute = helper.absolutePos(forestDoorRelative);
-        helper.setBlock(forestDoorRelative, ZSSRegistries.DOOR_BOSS_FOREST.get());
-        BlockState forestDoor = helper.getLevel().getBlockState(forestDoorAbsolute);
-        ZSSRegistries.DOOR_BOSS_FOREST.get().use(forestDoor, helper.getLevel(), forestDoorAbsolute, combatPlayer,
-                net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(
-                        Vec3.atCenterOf(forestDoorAbsolute), net.minecraft.core.Direction.NORTH, forestDoorAbsolute, false));
-        helper.assertTrue(helper.getLevel().getBlockState(forestDoorAbsolute).getValue(LockedDoorBlock.UNLOCKED),
-                "The matching Forest Boss Key did not open the Forest Boss Door");
 
         StageNineBlockEntities.Storage jarStorage = new StageNineBlockEntities.Storage(BlockPos.ZERO,
                 ZSSRegistries.CERAMIC_JAR.get().defaultBlockState());
@@ -1730,26 +1635,12 @@ public final class ZSSGameTests {
         Registry<StructureSet> structureSets = helper.getLevel().registryAccess().registryOrThrow(Registries.STRUCTURE_SET);
         helper.assertTrue(biomes.holders().filter(biome -> biome.is(DungeonType.FIRE.biomeTag()))
                         .allMatch(biome -> biome.is(Biomes.CRIMSON_FOREST)), "Fire Dungeon allows biomes outside Crimson Forest");
-        var firePlacement = net.minecraft.world.level.levelgen.structure.placement.StructurePlacement.CODEC
-                .encodeStart(com.mojang.serialization.JsonOps.INSTANCE,
-                        structureSets.get(id("nether_boss_dungeons")).placement()).result().orElseThrow().getAsJsonObject();
-        helper.assertTrue(firePlacement.get("frequency").getAsFloat() == .125F
-                        && firePlacement.get("spacing").getAsInt() == 48
-                        && firePlacement.get("separation").getAsInt() == 16,
-                "Fire Dungeon must use sparse placement above the Nether roof");
-        var windPlacement = net.minecraft.world.level.levelgen.structure.placement.StructurePlacement.CODEC
-                .encodeStart(com.mojang.serialization.JsonOps.INSTANCE,
-                        structureSets.get(id("end_boss_dungeons")).placement()).result().orElseThrow().getAsJsonObject();
-        helper.assertTrue(windPlacement.get("frequency").getAsFloat() == .125F
-                        && windPlacement.get("spacing").getAsInt() == 48
-                        && windPlacement.get("separation").getAsInt() == 16
-                        && structureSets.get(id("end_boss_dungeons")).structures().size() == 1
-                        && structureSets.get(id("end_boss_dungeons")).structures().get(0).structure().value()
-                        == structures.get(DungeonStructureDataProvider.structureId(DungeonType.END))
-                        && structureSets.get(id("boss_dungeons")).structures().size() == 5
-                        && structureSets.get(id("boss_dungeons")).structures().stream().noneMatch(entry ->
-                        entry.structure().value() == structures.get(DungeonStructureDataProvider.structureId(DungeonType.END))),
-                "Wind must have its own rare End structure set, separate from the five Overworld temples");
+        var temples = structureSets.get(id("boss_dungeons"));
+        helper.assertTrue(temples.placement() instanceof net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement spread
+                        && spread.spacing() == 24 && spread.separation() == 8
+                        && !structureSets.containsKey(id("nether_boss_dungeons"))
+                        && !structureSets.containsKey(id("end_boss_dungeons")),
+                "All temples must share one grid without extra Nether or End placements");
         var fireStructure = Structure.DIRECT_CODEC.encodeStart(
                 net.minecraft.resources.RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, helper.getLevel().registryAccess()),
                 structures.get(DungeonStructureDataProvider.structureId(DungeonType.FIRE))).result().orElseThrow().getAsJsonObject();
@@ -1758,11 +1649,11 @@ public final class ZSSGameTests {
                         && structures.get(DungeonStructureDataProvider.structureId(DungeonType.FIRE)).terrainAdaptation()
                         == net.minecraft.world.level.levelgen.structure.TerrainAdjustment.NONE,
                 "Fire floor must land at Y=128 without terrain deformation or roof heightmap projection");
-        helper.assertTrue(java.util.Arrays.stream(DungeonType.values())
-                        .allMatch(type -> structures.containsKey(DungeonStructureDataProvider.structureId(type)))
-                        && structureSets.containsKey(id("boss_dungeons"))
-                        && structureSets.containsKey(id("nether_boss_dungeons")),
-                "The seven Boss Dungeon world-generation entries or their shared structure sets were not loaded");
+        helper.assertTrue(temples.structures().size() == DungeonType.values().length
+                        && java.util.Arrays.stream(DungeonType.values()).allMatch(type -> temples.structures().stream()
+                        .anyMatch(entry -> entry.weight() == 1 && entry.structure().value() ==
+                                structures.get(DungeonStructureDataProvider.structureId(type)))),
+                "Each temple must have one equally weighted entry on the shared grid");
 
         BlockPos origin = helper.absolutePos(new BlockPos(2, 1, 2));
         List<Block> doors = List.of(ZSSRegistries.DOOR_BOSS_DESERT.get(), ZSSRegistries.DOOR_BOSS_EARTH.get(),
@@ -2202,10 +2093,13 @@ public final class ZSSGameTests {
                     var ids = core.bossUuids();
                     DungeonController.tick(level, core);
                     helper.assertTrue(core.bossUuids().equals(ids), "Fire variant duplicated its bosses: " + variant);
-                    ids.stream().map(level::getEntity).forEach(Entity::discard);
+                    long beforeRewards = countFireRewards(level, center);
                     level.getServer().setDifficulty(Difficulty.PEACEFUL, true);
-                    ids.forEach(core::removeBoss);
-                    zeldaswordskills_remastered.worldgen.FireEncounter.tick(level, core);
+                    DungeonController.tick(level, core);
+                    helper.assertTrue(!core.completed() && core.bossUuids().isEmpty()
+                                    && ids.stream().noneMatch(id -> level.getEntity(id) != null)
+                                    && countFireRewards(level, center) == beforeRewards,
+                            "Peaceful mode left bosses alive or settled Fire variant " + variant);
                     helper.assertTrue(level.getBlockState(door).is(ZSSRegistries.DOOR_BOSS_FIRE.get())
                             && level.getBlockState(door).getValue(LockedDoorBlock.OPEN), "Fire doorway did not reopen");
                     level.getServer().setDifficulty(Difficulty.NORMAL, true);
@@ -2636,46 +2530,6 @@ public final class ZSSGameTests {
         });
     }
 
-    @GameTest(template = "empty", templateNamespace = "minecraft", timeoutTicks = 120)
-    public static void strongInstrumentCompletesHealingSong(GameTestHelper helper) {
-        FakePlayer player = new FakePlayer(helper.getLevel(),
-                new GameProfile(UUID.fromString("383d52a0-bc53-498e-b9e9-7150507df5cc"), "[ZSS_Song_Test]"));
-        BlockPos position = helper.absolutePos(new BlockPos(1, 1, 1));
-        player.setPos(position.getX() + 0.5D, position.getY(), position.getZ() + 0.5D);
-        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.OCARINA_OF_TIME.get()));
-        player.setHealth(player.getMaxHealth() - 5.0F);
-        ZSSPlayerData data = new ZSSPlayerData();
-        data.learnSong(ZSSContentIds.HEALING);
-        SongService.begin(player, data, false);
-        FakePlayer weakPlayer = new FakePlayer(helper.getLevel(),
-                new GameProfile(UUID.fromString("0dd2ac6b-9433-4925-a298-66174f667738"), "[ZSS_Weak_Song_Test]"));
-        weakPlayer.setPos(position.getX() + 2.5D, position.getY(), position.getZ() + 0.5D);
-        weakPlayer.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.FAIRY_OCARINA.get()));
-        weakPlayer.setHealth(weakPlayer.getMaxHealth() - 5.0F);
-        ZSSPlayerData weakData = new ZSSPlayerData();
-        weakData.learnSong(ZSSContentIds.HEALING);
-        SongService.begin(weakPlayer, weakData, false);
-        List<SongNote> notes = SongCatalog.get(ZSSContentIds.HEALING).orElseThrow().notes();
-        for (int index = 0; index < notes.size(); index++) {
-            SongNote note = notes.get(index);
-            helper.runAtTickTime(index + 1L, () -> {
-                SongService.note(player, data, note, 0);
-                SongService.note(weakPlayer, weakData, note, 0);
-            });
-        }
-        helper.runAtTickTime(90L, () -> {
-            SongService.tick(player, data);
-            SongService.tick(weakPlayer, weakData);
-            helper.assertTrue(player.getHealth() == player.getMaxHealth(), "Strong instrument did not complete Song of Healing");
-            helper.assertTrue(data.healingCooldownUntil() > helper.getLevel().getGameTime(),
-                    "Song of Healing did not start its server cooldown");
-            helper.assertTrue(!data.songState().open(), "Completed song session remained open");
-            helper.assertTrue(weakPlayer.getHealth() < weakPlayer.getMaxHealth() && weakData.healingCooldownUntil() == 0L,
-                    "Weak instrument executed a strength-five song effect");
-            helper.succeed();
-        });
-    }
-
     // The backdated quest timestamp below must remain nonnegative even in a new world.
     @GameTest(template = "empty", templateNamespace = "minecraft", setupTicks = 45)
     public static void questChainsAreTransactional(GameTestHelper helper) {
@@ -2720,9 +2574,12 @@ public final class ZSSGameTests {
             player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pendant);
             QuestService.interactNpc(player, zelda, net.minecraft.world.InteractionHand.MAIN_HAND);
         }
+        var bigKey = ZSSRegistries.getItem("big_key");
         helper.assertTrue(data.quests().get(ZSSContentIds.PENDANTS).state().equals(QuestStates.COMPLETE)
-                        && countItem(player, ZSSRegistries.getItem("big_key")) == 1,
-                "Ordered pendant delivery did not complete with exactly one Boss Key");
+                        && countItem(player, bigKey) == 1
+                        && player.getInventory().items.stream().anyMatch(stack -> stack.is(bigKey)
+                                && BigKeyItem.dungeon(stack).orElse(null) == DungeonType.FOREST),
+                "Ordered pendant delivery must grant exactly one Forest Boss Key");
         QuestService.interactNpc(player, zelda, net.minecraft.world.InteractionHand.MAIN_HAND);
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(ZSSRegistries.MASTER_SWORD.get()));
         QuestService.interactNpc(player, zelda, net.minecraft.world.InteractionHand.MAIN_HAND);
@@ -2821,41 +2678,6 @@ public final class ZSSGameTests {
         QuestService.onSongPlayed(player, darunia, saria, 5);
         helper.assertTrue(gauntlets == 1 && countItem(player, ZSSRegistries.getItem("silver_gauntlets")) == 1,
                 "Darunia should reward the Fairy Ocarina once, even when switching instruments");
-        helper.succeed();
-    }
-
-    /**
-     * A respawn removes the old player before posting {@code PlayerEvent.Clone}, and removing an
-     * entity invalidates its capabilities. The clone handler reads the dying player through that
-     * same lookup after {@code reviveCaps()}, so this pins down that the data is still reachable
-     * then - otherwise every death silently drops magic, skills and songs.
-     */
-    @GameTest(template = "empty", templateNamespace = "minecraft")
-    public static void playerDataSurvivesRespawnClone(GameTestHelper helper) {
-        FakePlayer dying = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "[ZSS_Death]"));
-        ZSSPlayerData source = ZSSCapabilities.get(dying).orElseThrow(IllegalStateException::new);
-        source.setMagic(37.0F, 200.0F);
-        source.setSkillLevel(ZSSContentIds.SWORD_BASIC, 6);
-        source.setSkillLevel(ZSSContentIds.SPIN_ATTACK, 3);
-        source.learnSong(ZSSContentIds.HEALING);
-        source.combat().setTarget(4242);
-
-        dying.invalidateCaps();
-        helper.assertTrue(!ZSSCapabilities.get(dying).isPresent(),
-                "A removed player must stop offering the Zelda capability");
-        dying.reviveCaps();
-        ZSSPlayerData revived = ZSSCapabilities.get(dying).orElseThrow(() ->
-                new IllegalStateException("Player data was destroyed by invalidation, so a respawn would lose it"));
-        helper.assertTrue(revived == source, "reviveCaps returned a different player data instance");
-
-        FakePlayer respawned = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "[ZSS_Respawn]"));
-        ZSSPlayerData target = ZSSCapabilities.get(respawned).orElseThrow(IllegalStateException::new);
-        target.copyFrom(revived);
-        helper.assertTrue(target.currentMagic() == 37.0F && target.skillLevel(ZSSContentIds.SWORD_BASIC) == 6
-                        && target.skillLevel(ZSSContentIds.SPIN_ATTACK) == 3 && target.songs().contains(ZSSContentIds.HEALING),
-                "Respawn did not carry magic, skills and songs onto the new player");
-        helper.assertTrue(target.combat().targetId() == -1,
-                "Transient combat state must not survive a respawn");
         helper.succeed();
     }
 

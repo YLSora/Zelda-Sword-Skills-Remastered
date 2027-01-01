@@ -31,8 +31,7 @@ public final class TempleGenerationGameTests {
                     ? level.getChunkSource().getGenerator() : registries.registryOrThrow(Registries.WORLD_PRESET)
                     .get(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL).createWorldDimensions().overworld());
             var structure = structures.get(DungeonStructureDataProvider.structureId(type));
-            var setId = ResourceLocation.fromNamespaceAndPath(ZeldaSwordSkills_Remastered.MOD_ID,
-                    type == DungeonType.FIRE ? "nether_boss_dungeons" : type == DungeonType.END ? "end_boss_dungeons" : "boss_dungeons");
+            var setId = ResourceLocation.fromNamespaceAndPath(ZeldaSwordSkills_Remastered.MOD_ID, "boss_dungeons");
             var placement = (RandomSpreadStructurePlacement) sets.get(setId).placement();
             for (long seed : new long[]{0L, 12345L, 987654321L}) {
                 var random = RandomState.create(generator.generatorSettings().value(),

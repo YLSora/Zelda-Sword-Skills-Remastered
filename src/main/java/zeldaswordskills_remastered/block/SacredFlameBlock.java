@@ -1,6 +1,7 @@
 package zeldaswordskills_remastered.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -31,6 +32,7 @@ import zeldaswordskills_remastered.block.entity.StageNineBlockEntities;
 import zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.progression.ZSSAdvancementService;
+import zeldaswordskills_remastered.worldgen.DungeonType;
 
 import java.util.Locale;
 
@@ -61,6 +63,10 @@ public final class SacredFlameBlock extends BaseEntityBlock {
     }
     @Override public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (level.isClientSide) return InteractionResult.SUCCESS;
+        if (!templeCompleted(level, pos)) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.zeldaswordskills_remastered.flame.sealed"));
+            return InteractionResult.CONSUME;
+        }
         if (state.getValue(EXTINGUISHED)) {
             player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.zeldaswordskills_remastered.flame.extinguished"));
             return InteractionResult.CONSUME;
@@ -86,6 +92,23 @@ public final class SacredFlameBlock extends BaseEntityBlock {
         extinguish((ServerLevel) level, pos, state);
         return InteractionResult.CONSUME;
     }
+    private boolean templeCompleted(Level level, BlockPos pos) {
+        // The Earth pedestal is offset by one block and rotates with its room.
+        if (flameType == FlameType.FARORE) {
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                if (completedCore(level, pos.below(2).relative(side), DungeonType.EARTH)) return true;
+            }
+            return false;
+        }
+        return flameType == FlameType.DIN ? completedCore(level, pos.below(2), DungeonType.FIRE)
+                : completedCore(level, pos.below(3), DungeonType.END);
+    }
+
+    private static boolean completedCore(Level level, BlockPos pos, DungeonType type) {
+        return level.getBlockEntity(pos) instanceof StageNineBlockEntities.DungeonCore core
+                && core.dungeonType().orElse(null) == type && core.completed();
+    }
+
     private static void extinguish(ServerLevel level, BlockPos pos, BlockState state) {
         level.setBlock(pos, state.setValue(EXTINGUISHED, true), Block.UPDATE_ALL);
         if (level.getBlockEntity(pos) instanceof StageNineBlockEntities.SacredFlame flame) flame.extinguish(level.getGameTime() + RESET_TICKS);

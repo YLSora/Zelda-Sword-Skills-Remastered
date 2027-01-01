@@ -5,24 +5,8 @@
       "bonus_rolls": 0.0,
       "entries": [
         {
-          "type": "minecraft:item",
-          "functions": [
-            {
-              "add": false,
-              "count": {
-                "type": "minecraft:uniform",
-                "max": 1.0,
-                "min": 1.0
-              },
-              "function": "minecraft:set_count"
-            }
-          ],
-          "name": "zeldaswordskills_remastered:magic_container"
-        },
-        {
           "type": "minecraft:loot_table",
-          "name": "zeldaswordskills_remastered:chests/pools/boss",
-          "weight": 3
+          "name": "zeldaswordskills_remastered:chests/pools/boss"
         }
       ],
       "rolls": {

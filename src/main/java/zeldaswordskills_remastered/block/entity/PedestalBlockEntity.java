@@ -8,6 +8,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Containers;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -130,22 +131,29 @@ public final class PedestalBlockEntity extends BlockEntity implements MenuProvid
         syncBlockState();
         if (level != null && !level.isClientSide) {
             level.playSound(null, worldPosition, ZSSRegistries.SWORD_STRIKE.get(), net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
-            if (sword.is(ZSSRegistries.TRUE_MASTER_SWORD.get()) && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer)
+            if (sword.is(ZSSRegistries.TRUE_MASTER_SWORD.get()) && player instanceof ServerPlayer serverPlayer)
                 ZSSAdvancementService.swordProgress(serverPlayer, "sword.true");
         }
         return true;
     }
 
-    public boolean retrieveSword() {
-        if (level == null || level.isClientSide || sword.isEmpty()) return false;
-
-        ItemStack retrieved = sword;
+    public boolean retrieveSword(ServerPlayer player) {
+        if (!isUnlocked() || sword.isEmpty()) return false;
+        Inventory backpack = player.getInventory();
+        int slot = backpack.getFreeSlot();
+        if (slot < 0) {
+            player.displayClientMessage(Component.translatable("message.zeldaswordskills_remastered.pedestal.inventory_full"), true);
+            return false;
+        }
+        boolean master = sword.is(ZSSRegistries.MASTER_SWORD.get());
+        backpack.setItem(slot, sword);
+        backpack.setChanged();
         sword = ItemStack.EMPTY;
-        Containers.dropItemStack(level, worldPosition.getX() + 0.5D, worldPosition.getY() + 1.0D,
-                worldPosition.getZ() + 0.5D, retrieved);
         level.playSound(null, worldPosition, ZSSRegistries.SWORD_STRIKE.get(), net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
         setChanged();
         syncBlockState();
+        player.inventoryMenu.broadcastChanges();
+        if (master) ZSSAdvancementService.swordProgress(player, "sword.master");
         return true;
     }
 

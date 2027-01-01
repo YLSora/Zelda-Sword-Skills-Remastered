@@ -70,8 +70,8 @@ public final class WhipPickupGameTests {
                     helper.assertTrue(key.isAlive() && key.position().equals(home), "Key passed through a closed wall");
                     level.removeBlock(base.east(2), false);
                     castAtKey(helper, player, key, ToolProjectile.Mode.WHIP, 40);
-                    helper.assertTrue(!key.isAlive() && player.getInventory().countItem(ZSSRegistries.getItem("small_key")) == 1,
-                            "A clear whip pull must return exactly one Small Key");
+                    helper.assertTrue(!key.isAlive() && player.getInventory().countItem(ZSSRegistries.getItem("dungeon_key")) == 1,
+                            "A clear whip pull must return exactly one Dungeon Key");
                 }).thenSucceed();
     }
 
@@ -97,13 +97,13 @@ public final class WhipPickupGameTests {
     }
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft", batch = "zssWhipPickup", timeoutTicks = 120)
-    public static void whipPicksUpGroundLootWithoutCrashing(GameTestHelper helper) {
-        verifyWhipLootPickup(helper, 1, new ItemStack(Items.EMERALD, 3), 4.0D);
+    public static void whipCollectsWholeStackWithinTwelveTicks(GameTestHelper helper) {
+        verifyLootPickup(helper, ToolProjectile.Mode.WHIP, 1, new ItemStack(Items.EMERALD, 3), 4.0D, 12);
     }
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft", batch = "zssWhipPickup", timeoutTicks = 120)
-    public static void magicWhipPicksUpGroundLootWithoutCrashing(GameTestHelper helper) {
-        verifyWhipLootPickup(helper, 2, new ItemStack(Items.DIAMOND, 2), 14.0D);
+    public static void magicWhipCollectsWholeStackAtLongRange(GameTestHelper helper) {
+        verifyLootPickup(helper, ToolProjectile.Mode.WHIP, 2, new ItemStack(Items.DIAMOND, 2), 14.0D, 40);
     }
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft", batch = "zssWhipPickup", timeoutTicks = 120)
@@ -175,56 +175,33 @@ public final class WhipPickupGameTests {
     }
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft", batch = "zssWhipPickup", timeoutTicks = 120)
-    public static void hookshotPicksUpGroundLootWithoutCrashing(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel();
-        BlockPos base = helper.absolutePos(new BlockPos(10, 2, 10));
-        FakePlayer player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "hook_loot"));
-        player.setPos(base.getX() + 0.5, base.getY(), base.getZ() + 0.5);
-
-        ItemEntity loot = new ItemEntity(level, base.getX() + 5.5, base.getY() + 0.25, base.getZ() + 0.5,
-                new ItemStack(Items.EMERALD, 1));
-        loot.setDefaultPickUpDelay();
-        loot.setDeltaMovement(Vec3.ZERO);
-        level.addFreshEntity(loot);
-
-        ToolProjectile hook = new ToolProjectile(ZSSRegistries.HOOKSHOT.get(), level, player, ToolProjectile.Mode.HOOKSHOT)
-                .configureHook(12.0D, false, false);
-        hook.setPos(loot.getX() - 0.5, loot.getY() + 0.1, loot.getZ());
-        hook.shoot(1.0D, 0.0D, 0.0D, 1.6F, 0.0F);
-        level.addFreshEntity(hook);
-
-        helper.runAfterDelay(35, () -> {
-            helper.assertTrue(player.getInventory().countItem(Items.EMERALD) == 1,
-                    "Hookshot should collect dropped emerald cleanly");
-            helper.assertTrue(!loot.isAlive(), "Collected emerald entity should be discarded");
-            helper.assertTrue(hook.isRemoved(), "Hookshot should return and discard cleanly");
-            helper.succeed();
-        });
+    public static void hookshotCollectsWholeStackWithinTwelveTicks(GameTestHelper helper) {
+        verifyLootPickup(helper, ToolProjectile.Mode.HOOKSHOT, 1, new ItemStack(Items.DIAMOND, 3), 4.0D, 12);
     }
 
-    private static void verifyWhipLootPickup(GameTestHelper helper, int whipLevel, ItemStack drop, double distance) {
+    private static void verifyLootPickup(GameTestHelper helper, ToolProjectile.Mode mode, int toolLevel,
+                                         ItemStack drop, double distance, int deadline) {
         ServerLevel level = helper.getLevel();
         BlockPos base = helper.absolutePos(new BlockPos(6, 2, 10));
-        FakePlayer player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "whip_loot_" + whipLevel));
-        player.setPos(base.getX() + 0.5, base.getY(), base.getZ() + 0.5);
-
-        ItemEntity loot = new ItemEntity(level, base.getX() + 0.5 + distance, base.getY() + 0.25, base.getZ() + 0.5,
-                drop.copy());
-        loot.setDefaultPickUpDelay();
+        FakePlayer player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "loot_" + mode + toolLevel));
+        player.setPos(Vec3.atBottomCenterOf(base));
+        ItemEntity loot = new ItemEntity(level, player.getX() + distance, player.getY() + 0.25, player.getZ(), drop.copy());
+        loot.setPickUpDelay(deadline + 10);
         loot.setDeltaMovement(Vec3.ZERO);
         level.addFreshEntity(loot);
 
-        ToolProjectile whip = new ToolProjectile(ZSSRegistries.WHIP.get(), level, player, ToolProjectile.Mode.WHIP)
-                .configureWhip(whipLevel);
-        whip.setPos(loot.getX() - 0.5, loot.getY() + 0.1, loot.getZ());
-        whip.shoot(1.0D, 0.0D, 0.0D, 1.5F, 0.0F);
-        level.addFreshEntity(whip);
+        boolean hook = mode == ToolProjectile.Mode.HOOKSHOT;
+        ToolProjectile tool = hook
+                ? new ToolProjectile(ZSSRegistries.HOOKSHOT.get(), level, player, mode).configureHook(12.0D, false, false)
+                : new ToolProjectile(ZSSRegistries.WHIP.get(), level, player, mode).configureWhip(toolLevel);
+        tool.setPos(loot.getX() - 0.5, loot.getY() + 0.1, loot.getZ());
+        tool.shoot(1.0D, 0.0D, 0.0D, hook ? 1.6F : 1.5F, 0.0F);
+        level.addFreshEntity(tool);
 
-        helper.runAfterDelay(40, () -> {
+        helper.runAfterDelay(deadline, () -> {
             helper.assertTrue(player.getInventory().countItem(drop.getItem()) == drop.getCount(),
-                    "Whip level " + whipLevel + " failed to collect dropped loot into player inventory");
-            helper.assertTrue(!loot.isAlive(), "Collected loot entity should be discarded");
-            helper.assertTrue(whip.isRemoved(), "Whip entity should be discarded after collecting loot");
+                    mode + " must bypass pickup delay and collect the whole stack once within " + deadline + " ticks");
+            helper.assertTrue(!loot.isAlive() && tool.isRemoved(), mode + " left the loot or projectile in the world");
             helper.succeed();
         });
     }

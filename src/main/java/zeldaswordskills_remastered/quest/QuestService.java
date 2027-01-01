@@ -17,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.registries.ForgeRegistries;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
+import zeldaswordskills_remastered.block.entity.PedestalBlockEntity;
 import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.capability.ZSSPlayerData;
 import zeldaswordskills_remastered.entity.npc.QuestNpc;
@@ -182,7 +183,6 @@ public final class QuestService {
                 handled[0] = true;
             } else if (isCursedMan(villager) && interactCursedMan(player, data, hand)
                     || teachNamedSong(player, data, villager, hand)
-                    || tryConvertZelda(player, data, villager, hand)
                     || tryConvertBarnes(player, villager, hand)
                     || tryRecruitShopkeeper(player, data, villager, hand)
                     || trySellMask(player, data, villager, hand)) {
@@ -370,7 +370,7 @@ public final class QuestService {
             sync(player);
             return;
         }
-        if (master.state().equals(QuestStates.STARTED) && master.step() == 1 && held.is(ZSSRegistries.MASTER_SWORD.get())) {
+        if (master.state().equals(QuestStates.STARTED) && master.step() == 1 && PedestalBlockEntity.isAllowedSword(held)) {
             giveCompletionReward(player, ZSSContentIds.MASTER_SWORD_QUEST);
             set(data, ZSSContentIds.MASTER_SWORD_QUEST, QuestStates.COMPLETE, 2, now);
             ZSSAdvancementService.questCompleted(player, ZSSContentIds.MASTER_SWORD_QUEST);
@@ -756,16 +756,6 @@ public final class QuestService {
                 .withColor(0x55FF55).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
                         "/zss orca choose continuous_flash"))));
         player.sendSystemMessage(prompt);
-    }
-
-    private static boolean tryConvertZelda(ServerPlayer player, ZSSPlayerData data, Villager villager, InteractionHand hand) {
-        ItemStack held = player.getItemInHand(hand);
-        if (!held.is(ZSSRegistries.FAIRY_OCARINA.get()) || villager.isBaby()) return false;
-        QuestNpc zelda = convertVillager(player, villager, ZSSRegistries.ZELDA.get(), "Princess Zelda");
-        if (zelda == null) return false;
-        interactZelda(player, data, hand);
-        tell(player, "zelda.converted");
-        return true;
     }
 
     private static boolean tryConvertBarnes(ServerPlayer player, Villager villager, InteractionHand hand) {

@@ -43,7 +43,7 @@ public final class ZSSDataGenerators {
             Map.entry("magic_whip", "whip_magic"),
             Map.entry("bomb_arrow", "arrow_bomb"), Map.entry("fire_bomb_arrow", "arrow_bomb_fire"), Map.entry("water_bomb_arrow", "arrow_bomb_water"),
             Map.entry("fire_arrow", "arrow_fire"), Map.entry("ice_arrow", "arrow_ice"), Map.entry("light_arrow", "arrow_light"),
-            Map.entry("small_key", "key_small"), Map.entry("skeleton_key", "key_skeleton"),
+            Map.entry("small_key", "key_small"), Map.entry("dungeon_key", "key_dungeon"), Map.entry("skeleton_key", "key_skeleton"),
             Map.entry("door_boss_desert", "door_temple_desert"), Map.entry("door_boss_earth", "door_temple_earth"),
             Map.entry("door_boss_fire", "door_temple_fire"), Map.entry("door_boss_forest", "door_temple_forest"),
             Map.entry("door_boss_ice", "door_temple_ice"), Map.entry("door_boss_water", "door_temple_water"),
@@ -128,7 +128,7 @@ public final class ZSSDataGenerators {
             getBuilder("hero_bow").parent(existing("bow_hero_0"))
                     .override().predicate(mcLoc("pulling"), 1.0F).model(existing("bow_hero_1")).end()
                     .override().predicate(mcLoc("pulling"), 1.0F).predicate(mcLoc("pull"), 0.65F).model(existing("bow_hero_2")).end()
-                    .override().predicate(mcLoc("pulling"), 1.0F).predicate(mcLoc("pull"), 0.9F).model(existing("bow_hero_3")).end();
+                    .override().predicate(mcLoc("pulling"), 1.0F).predicate(mcLoc("pull"), 1.0F).model(existing("bow_hero_3")).end();
             getBuilder("magic_mirror").parent(existing("magic_mirror_0"))
                     .override().predicate(modLoc("using"), 0.25F).model(existing("magic_mirror_1")).end()
                     .override().predicate(modLoc("using"), 0.5F).model(existing("magic_mirror_2")).end()
@@ -488,14 +488,14 @@ public final class ZSSDataGenerators {
             add("container.zeldaswordskills_remastered.pedestal", "Master Sword Pedestal");
             add("message.zeldaswordskills_remastered.forest_sword_call", "An ancient sword spirit is calling to you...");
             add("container.zeldaswordskills_remastered.locked_chest", "Locked Chest");
-            add("tooltip.zeldaswordskills_remastered.hero_bow_level", "Fairy upgrade: %s/3");
-            add("message.zeldaswordskills_remastered.hero_bow_upgrade_required", "This arrow requires a level %s Hero's Bow. Visit a Great Fairy to upgrade it.");
+            add("tooltip.zeldaswordskills_remastered.hero_bow_level", "Level %s/3, full draw in %s ticks");
             add("message.zeldaswordskills_remastered.arrow_magic_required", "This arrow requires %s magic.");
             add("tooltip.zeldaswordskills_remastered.heart_piece", "Combine four pieces to create a Bonus Heart skill orb");
             add("tooltip.zeldaswordskills_remastered.navi_bottle", "Right-click to release Navi, or bottle her again from an empty bottle");
             add("message.zeldaswordskills_remastered.navi_not_yours", "This Navi belongs to another hero");
             add("message.zeldaswordskills_remastered.navi_already_out", "Your Navi is already flying beside you");
             add("message.zeldaswordskills_remastered.navi_no_space", "There is no room to release Navi here");
+            add("message.zeldaswordskills_remastered.pedestal.inventory_full", "Make room in your inventory before drawing the sword.");
             add("subtitles.zeldaswordskills_remastered.navi_voice", "Navi speaks");
             add("subtitles.zeldaswordskills_remastered.navi_float", "Navi: Floating");
             add("tooltip.zeldaswordskills_remastered.skill_orb.skill", "Skill: %s");
@@ -666,14 +666,14 @@ public final class ZSSDataGenerators {
             add("container.zeldaswordskills_remastered.pedestal", "大师之剑基座");
             add("message.zeldaswordskills_remastered.forest_sword_call", "古老的剑魂在呼唤着你……");
             add("container.zeldaswordskills_remastered.locked_chest", "上锁宝箱");
-            add("tooltip.zeldaswordskills_remastered.hero_bow_level", "大妖精升级：%s/3");
-            add("message.zeldaswordskills_remastered.hero_bow_upgrade_required", "此箭需要%s级勇者之弓，请找大妖精升级。");
+            add("tooltip.zeldaswordskills_remastered.hero_bow_level", "等级 %s/3，满弓需 %s 刻");
             add("message.zeldaswordskills_remastered.arrow_magic_required", "此箭需要%s点魔力。");
             add("tooltip.zeldaswordskills_remastered.heart_piece", "四个碎片可合成一枚额外心之技能球");
             add("tooltip.zeldaswordskills_remastered.navi_bottle", "右键释放娜薇，也可用空瓶子再次将她收起");
             add("message.zeldaswordskills_remastered.navi_not_yours", "这只娜薇属于别的勇者");
             add("message.zeldaswordskills_remastered.navi_already_out", "你的娜薇已经在身边飞舞了");
             add("message.zeldaswordskills_remastered.navi_no_space", "这里没有足够的空间释放娜薇");
+            add("message.zeldaswordskills_remastered.pedestal.inventory_full", "背包已满，请腾出一格再拔剑。");
             add("subtitles.zeldaswordskills_remastered.navi_voice", "娜薇发声");
             add("subtitles.zeldaswordskills_remastered.navi_float", "娜薇：飘动");
             add("tooltip.zeldaswordskills_remastered.skill_orb.skill", "技能：%s");
@@ -806,13 +806,13 @@ public final class ZSSDataGenerators {
             case "sword.tempered" -> new String[]{"淬炼之路", "以大师矿石开启淬炼交易", "Offer Master Ore to unlock tempering"};
             case "sword.evil" -> new String[]{"斩除邪恶", "以淬炼剑击败三百个敌人", "Defeat 300 monsters with a Tempered Sword"};
             case "sword.golden" -> new String[]{"黄金剑", "在妖精池将淬炼剑升级为黄金剑", "Upgrade a Tempered Sword at a fairy pool"};
-            case "sword.flame" -> new String[]{"圣火加护", "让大师剑系武器吸收圣火", "Infuse a Master Sword with sacred flame"};
+            case "sword.flame" -> new String[]{"圣火加护", "通关神殿后用黄金剑吸收圣火", "Infuse the Golden Sword with sacred flame after clearing its temple"};
             case "sword.true" -> new String[]{"真大师剑", "完成基座的真大师剑仪式", "Complete the True Master Sword pedestal ritual"};
             case "shield.mirror" -> new String[]{"镜盾", "持真大师剑请妖精升级海利亚盾", "Receive a Mirror Shield from a fairy"};
             case "fairy.catcher" -> new String[]{"瓶中妖精", "用玻璃瓶捕捉妖精", "Capture a fairy in a glass bottle"};
             case "fairy.emerald" -> new String[]{"妖精的礼物", "支付绿宝石完成妖精升级", "Pay emeralds for a fairy upgrade"};
             case "fairy.bow" -> new String[]{"勇者弓升级", "将勇者弓升级到二级", "Upgrade the Hero Bow to level 2"};
-            case "fairy.bow_max" -> new String[]{"光之箭之弓", "将勇者弓升级到三级以使用光之箭", "Upgrade the Hero Bow to level 3 for Light Arrows"};
+            case "fairy.bow_max" -> new String[]{"快如疾风", "将勇者之弓升到三级，满弓只需 14 刻", "Upgrade the Hero's Bow to level 3 for a 14-tick draw"};
             case "fairy.enchantment" -> new String[]{"妖精附魔", "在妖精池为弹弓获得力量附魔", "Receive a fairy Power enchantment for a slingshot"};
             case "fairy.slingshot" -> new String[]{"散射弹弓", "请妖精升级弹弓", "Receive the first slingshot upgrade"};
             case "fairy.supershot" -> new String[]{"超级弹弓", "请妖精将散射弹弓升级到最高级", "Receive the Supershot upgrade"};
@@ -887,6 +887,7 @@ public final class ZSSDataGenerators {
             case "skill_all_types" -> "精通万般剑术";
             case "skill_orb" -> "技能球"; case "heart_piece" -> "心之碎片"; case "skill_wiper" -> "技能清除器";
             case "big_key" -> "首领钥匙"; case "small_key" -> "小钥匙"; case "skeleton_key" -> "骷髅钥匙";
+            case "dungeon_key" -> "地牢钥匙";
             case "master_ore" -> "大师矿石"; case "pendant_power" -> "力量吊坠";
             case "pendant_wisdom" -> "智慧吊坠"; case "pendant_courage" -> "勇气吊坠";
             case "throwing_rock" -> "投掷石块"; case "rocs_feather" -> "洛克鸟羽毛";
@@ -1251,20 +1252,22 @@ public final class ZSSDataGenerators {
                 Map.entry("inscription.changed", "铭文所教授的乐曲已切换。"), Map.entry("inscription.denied", "你无权修改这块铭文。"),
                 Map.entry("inscription.learned", "你从铭文中学会了：%s"), Map.entry("inscription.instrument", "手持乐器即可学习铭文中的乐曲。"),
                 Map.entry("flame.extinguished", "圣火已经熄灭，尚未恢复。"), Map.entry("flame.unaffected", "手中的物品无法承载这团圣火。"),
+                Map.entry("flame.sealed", "击败这座神殿的首领后，才能吸收圣火。"),
                 Map.entry("tablet.dark", "光线太暗，无法辨认石板。"), Map.entry("tablet.unknown", "需要《穆德拉之书》才能解读石板。"),
                 Map.entry("tablet.master_sword", "石板回应了文字，但需要大师之剑的力量。"), Map.entry("tablet.confined", "石板上方必须留出五格空间。"),
-                Map.entry("dungeon_door.locked", "这扇地牢铁门已上锁——需要手持小钥匙右键才能开启。"),
-                Map.entry("dungeon_door.unlocked", "你用小钥匙打开了地牢铁门。"))
+                Map.entry("dungeon_door.locked", "这扇地牢铁门已上锁，请手持地牢钥匙右键开启。"),
+                Map.entry("dungeon_door.unlocked", "你用地牢钥匙打开了地牢铁门。"))
                 : Map.ofEntries(
                 Map.entry("gossip.default", "The Gossip Stone remains silent."), Map.entry("gossip.saved", "The Gossip Stone message was saved."),
                 Map.entry("gossip.denied", "You may not edit this stone, or the message exceeds 192 characters."), Map.entry("gossip.silent", "Only the Mask of Truth can hear this stone."),
                 Map.entry("inscription.changed", "The inscription now teaches another song."), Map.entry("inscription.denied", "You may not edit this inscription."),
                 Map.entry("inscription.learned", "You learned %s from the inscription."), Map.entry("inscription.instrument", "Hold an instrument to learn the inscribed song."),
                 Map.entry("flame.extinguished", "The sacred flame is extinguished and has not recovered."), Map.entry("flame.unaffected", "The held item cannot receive this sacred flame."),
+                Map.entry("flame.sealed", "Defeat this temple's boss before absorbing its sacred flame."),
                 Map.entry("tablet.dark", "It is too dark to read the tablet."), Map.entry("tablet.unknown", "The Book of Mudora is required to decipher the tablet."),
                 Map.entry("tablet.master_sword", "The tablet answers, but requires the Master Sword's power."), Map.entry("tablet.confined", "Five clear blocks are required above the tablet."),
-                Map.entry("dungeon_door.locked", "This dungeon iron door is locked — right-click with a Small Key to unlock it."),
-                Map.entry("dungeon_door.unlocked", "You unlocked the dungeon iron door with a Small Key."));
+                Map.entry("dungeon_door.locked", "Right-click this locked dungeon iron door with a Dungeon Key."),
+                Map.entry("dungeon_door.unlocked", "You unlocked the dungeon iron door with a Dungeon Key."));
         values.forEach((id, value) -> provider.add("message." + ZeldaSwordSkills_Remastered.MOD_ID + "." + id, value));
     }
 
@@ -1340,7 +1343,7 @@ public final class ZSSDataGenerators {
                 Map.entry("zelda_talk.start", "塞尔达：如果你有妖精笛，请让我看看。"),
                 Map.entry("zelda_talk.accepted", "塞尔达接过妖精笛，开始为它注入古老的旋律……"),
                 Map.entry("zelda_talk.performing", "塞尔达仍在演奏，请稍候。"),
-                Map.entry("zelda_talk.complete", "妖精笛已归还。塞尔达请你依次寻找智慧、勇气与力量吊坠。"),
+                Map.entry("zelda_talk.complete", "妖精笛已归还。三座神殿可自由挑战，请按智慧、勇气、力量的顺序将吊坠交给塞尔达。"),
                 Map.entry("zelda_letter.complete", "塞尔达把信交给了你。主手拿信，左击面具商人即可交信。"),
                 Map.entry("pendants.wrong_order", "塞尔达：吊坠的顺序是智慧、勇气、力量。"),
                 Map.entry("pendants.delivered", "塞尔达收下了吊坠。"),
@@ -1370,7 +1373,6 @@ public final class ZSSDataGenerators {
                 Map.entry("biggoron.wait", "收据已签发；等待两个游戏日（48000 tick）后再来。"),
                 Map.entry("biggoron.complete", "大哥隆之剑锻造完成！"),
                 Map.entry("biggoron.complete_story", "大哥隆：这把剑会证明海拉鲁最伟大的锻造技艺！"),
-                Map.entry("zelda.converted", "村民显露出塞尔达公主的真正身份。"),
                 Map.entry("barnes.story", "巴恩斯：标准炸弹八枚绿宝石；给我鱼和岩浆膏还能扩充货品。"),
                 Map.entry("barnes.open", "巴恩斯的炸弹店开张了。"),
                 Map.entry("barnes.water_unlocked", "巴恩斯研究了鱼，解锁了水炸弹交易。"),
@@ -1397,7 +1399,7 @@ public final class ZSSDataGenerators {
                 Map.entry("zelda_talk.start", "Zelda: If you have a Fairy Ocarina, please show it to me."),
                 Map.entry("zelda_talk.accepted", "Zelda takes the Fairy Ocarina and begins weaving an ancient melody into it…"),
                 Map.entry("zelda_talk.performing", "Zelda is still performing. Please wait."),
-                Map.entry("zelda_talk.complete", "Your Fairy Ocarina was returned. Seek Wisdom, Courage, then Power."),
+                Map.entry("zelda_talk.complete", "Zelda returns your Fairy Ocarina. Clear the temples in any order, then present the pendants in order of Wisdom, Courage, and Power."),
                 Map.entry("zelda_letter.complete", "Zelda gives you a letter. Hold it in your main hand and left-click the Mask Salesman."),
                 Map.entry("pendants.wrong_order", "Zelda: Present the pendants in the order Wisdom, Courage, Power."),
                 Map.entry("pendants.delivered", "Zelda accepts the pendant."),
@@ -1427,7 +1429,6 @@ public final class ZSSDataGenerators {
                 Map.entry("biggoron.wait", "Claim Check issued. Return after two game days (48,000 ticks)."),
                 Map.entry("biggoron.complete", "The Biggoron Sword is complete!"),
                 Map.entry("biggoron.complete_story", "Biggoron: This blade proves Hyrule's finest craftsmanship!"),
-                Map.entry("zelda.converted", "The villager reveals her true identity as Princess Zelda."),
                 Map.entry("barnes.story", "Barnes: Standard bombs cost eight emeralds. Fish and magma cream expand my stock."),
                 Map.entry("barnes.open", "Barnes's Bomb Shop is now open."),
                 Map.entry("barnes.water_unlocked", "Barnes studies the fish and unlocks Water Bomb trades."),

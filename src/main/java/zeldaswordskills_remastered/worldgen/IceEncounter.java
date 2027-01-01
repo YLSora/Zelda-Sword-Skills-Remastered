@@ -31,17 +31,9 @@ public final class IceEncounter {
     }
 
     public static void tick(ServerLevel level, DungeonCore core) {
-        if (level.getDifficulty() == Difficulty.PEACEFUL) core.cancelIceBattle();
-        if (core.iceCancelling()) {
-            for (var uuid : core.bossUuids()) {
-                Entity entity = level.getEntity(uuid);
-                if (entity != null) { entity.discard(); core.removeBoss(uuid); }
-            }
-            for (var uuid : core.iceReinforcements()) {
-                Entity entity = level.getEntity(uuid);
-                if (entity != null) { entity.discard(); core.removeIceReinforcement(uuid); }
-            }
-            if (core.bossUuids().isEmpty() && core.iceReinforcements().isEmpty()) {
+        if (level.getDifficulty() == Difficulty.PEACEFUL) core.cancelBattle();
+        if (core.battleCancelling()) {
+            if (DungeonController.discardParticipants(level, core, core.iceReinforcements(), core::removeIceReinforcement)) {
                 setDoor(level, core, true);
                 core.resetIceBattle();
             }
@@ -115,7 +107,7 @@ public final class IceEncounter {
         if (pos == null || !(level.getBlockEntity(pos) instanceof DungeonCore core)
                 || core.dungeonType().orElse(null) != DungeonType.ICE) return;
         if (!core.bossUuids().contains(entity.getUUID()) && !core.iceReinforcements().contains(entity.getUUID())) return;
-        if (peaceful) core.cancelIceBattle();
+        if (peaceful) core.cancelBattle();
         core.removeBoss(entity.getUUID());
         core.removeIceReinforcement(entity.getUUID());
     }

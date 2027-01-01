@@ -18,8 +18,10 @@ import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.combat.AdvancedSwordSkills;
 import zeldaswordskills_remastered.combat.HelmSplitter;
 import zeldaswordskills_remastered.event.ZSSCombatEvents;
+import zeldaswordskills_remastered.network.SkillIntentMessage;
 import zeldaswordskills_remastered.registry.ZSSContentIds;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @GameTestHolder(ZeldaSwordSkills_Remastered.MOD_ID)
@@ -96,6 +98,9 @@ public final class HelmSplitterGameTests {
             target.setHealth(1000);
             helper.getLevel().addFreshEntity(target);
             data.combat().setTarget(target.getId());
+            var attack = new SkillIntentMessage(ZSSContentIds.HELM_SPLITTER, SkillIntentMessage.Action.ATTACK, Optional.empty());
+            AdvancedSwordSkills.handleIntent(player, data, attack);
+            helper.assertTrue(target.getHealth() == 1000, "Helm Splitter accepted an attack without a parry");
             long now = helper.getLevel().getGameTime();
             data.combat().startParry(now, now + 22);
             helper.assertTrue(AdvancedSwordSkills.onAttacked(player, data, player.damageSources().mobAttack(target)),
@@ -107,7 +112,8 @@ public final class HelmSplitterGameTests {
             int food = player.getFoodData().getFoodLevel();
             float exhaustion = player.getFoodData().getExhaustionLevel();
             float expected = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE) + 1.5F * level;
-            helper.assertTrue(HelmSplitter.tryStrike(player, data) && Math.abs(target.getHealth() - (1000 - expected)) < 0.01F,
+            AdvancedSwordSkills.handleIntent(player, data, attack);
+            helper.assertTrue(Math.abs(target.getHealth() - (1000 - expected)) < 0.01F,
                     "Helm Splitter damage was blocked by armor or had the wrong level scaling");
             helper.assertTrue(data.combat().comboCount() == 1 && !HelmSplitter.tryStrike(player, data),
                     "One parry granted repeated damage or failed to count one combo hit");

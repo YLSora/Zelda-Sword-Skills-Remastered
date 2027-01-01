@@ -18,11 +18,6 @@
             }
           ],
           "name": "zeldaswordskills_remastered:master_ore"
-        },
-        {
-          "type": "minecraft:loot_table",
-          "name": "zeldaswordskills_remastered:chests/pools/boss",
-          "weight": 3
         }
       ],
       "rolls": {

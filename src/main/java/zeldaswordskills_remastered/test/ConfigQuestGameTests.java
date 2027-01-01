@@ -21,6 +21,7 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.fml.config.ConfigTracker;
 import net.minecraftforge.fml.config.ModConfig;
@@ -34,7 +35,6 @@ import zeldaswordskills_remastered.capability.ZSSPlayerData;
 import zeldaswordskills_remastered.config.ZSSConfig;
 import zeldaswordskills_remastered.entity.CreatureSpawnRules;
 import zeldaswordskills_remastered.event.ZSSItemEvents;
-import zeldaswordskills_remastered.event.ZSSPlayerEvents;
 import zeldaswordskills_remastered.item.ProgressionItem;
 import zeldaswordskills_remastered.progression.AcquisitionService;
 import zeldaswordskills_remastered.quest.QuestStates;
@@ -81,17 +81,28 @@ public final class ConfigQuestGameTests {
                     for (boolean death : new boolean[]{false, true}) {
                         FakePlayer original = player(helper);
                         ZSSPlayerData source = data(original);
-                        source.setSkillLevel(ZSSContentIds.SWORD_BASIC, 3);
+                        source.setSkillLevel(ZSSContentIds.SWORD_BASIC, 6);
+                        source.setSkillLevel(ZSSContentIds.SPIN_ATTACK, 3);
                         source.setSkillEnabled(ZSSContentIds.SWORD_BASIC, false);
                         source.setSkillLevel(ZSSContentIds.BONUS_HEART, 2);
                         source.learnSong(ZSSContentIds.TIME);
                         source.setMagic(75, 100);
-                        source.markReceivedStartingGear();
+                        AcquisitionService.initializePlayer(original, source);
+                        source.combat().setTarget(4242);
                         source.setQuestProgress(ZSSContentIds.PENDANTS, QuestStates.STARTED, 2, 42, Map.of());
                         FakePlayer replacement = player(helper);
-                        ZSSPlayerEvents.clonePlayer(new PlayerEvent.Clone(replacement, original, death));
+                        // The old entity has already lost access to its capabilities when Forge posts Clone.
+                        original.invalidateCaps();
+                        helper.assertTrue(!ZSSCapabilities.get(original).isPresent(), "Removed player still exposes data");
+                        MinecraftForge.EVENT_BUS.post(new PlayerEvent.Clone(replacement, original, death));
+                        helper.assertTrue(!ZSSCapabilities.get(original).isPresent(), "Clone left the old capability active");
+                        original.reviveCaps();
+                        helper.assertTrue(data(original) == source, "Reviving the old player replaced its data");
+                        original.invalidateCaps();
                         ZSSPlayerData copied = data(replacement);
-                        helper.assertTrue(copied.skillLevel(ZSSContentIds.SWORD_BASIC) == (reset && death ? 0 : 3),
+                        helper.assertTrue(copied.combat().targetId() == -1, "Clone retained a transient combat target");
+                        helper.assertTrue(copied.skillLevel(ZSSContentIds.SWORD_BASIC) == (reset && death ? 0 : 6)
+                                        && copied.skillLevel(ZSSContentIds.SPIN_ATTACK) == (reset && death ? 0 : 3),
                                 "Death skill policy depended on inventory or applied to a non-death clone");
                         helper.assertTrue(copied.skillLevel(ZSSContentIds.BONUS_HEART) == 2
                                         && !copied.skillEnabled(ZSSContentIds.SWORD_BASIC)
@@ -138,20 +149,6 @@ public final class ConfigQuestGameTests {
     }
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssConfigQuest")
-    public static void newGameplayConfigDefaultsAreStable(GameTestHelper helper) {
-        boolean previousLoot = ZSSConfig.SERVER.generateZssLoot.get();
-        try {
-            ZSSConfig.SERVER.generateZssLoot.set(false);
-            helper.assertTrue(!ZSSConfig.SERVER.generateZssLoot.get(), "ZSS loot switch could not disable injected loot");
-            ZSSConfig.SERVER.generateZssLoot.set(true);
-            helper.assertTrue(ZSSConfig.SERVER.generateZssLoot.get(), "ZSS loot switch could not enable injected loot");
-        } finally {
-            ZSSConfig.SERVER.generateZssLoot.set(previousLoot);
-        }
-        helper.succeed();
-    }
-
-    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssConfigQuest")
     public static void pickupSoundResourcesArePresent(GameTestHelper helper) {
         helper.assertTrue(ZSSRegistries.GET_ITEM.get() != null && ZSSRegistries.GET_HEART.get() != null,
                 "Pickup sound events were not registered");
@@ -165,6 +162,7 @@ public final class ConfigQuestGameTests {
     public static void startingKitIsConfiguredAndProcessedOnce(GameTestHelper helper) {
         var config = ZSSConfig.SERVER;
         boolean oldHouse = config.giveLinksHouse.get(), oldOrb = config.giveBasicSwordOrb.get();
+        helper.assertTrue(oldHouse && oldOrb, "A fresh server should grant both starting items by default");
         try {
             for (int mask = 0; mask < 4; mask++) {
                 int houseCount = mask & 1, orbCount = mask >> 1;
@@ -173,7 +171,8 @@ public final class ConfigQuestGameTests {
                 FakePlayer player = player(helper);
                 ZSSPlayerData data = data(player);
                 AcquisitionService.initializePlayer(player, data);
-                helper.assertTrue(count(player, "links_house") == houseCount && count(player, "skill_orb") == orbCount,
+                helper.assertTrue(data.receivedStartingGear() && count(player, "links_house") == houseCount
+                                && count(player, "skill_orb") == orbCount,
                         "Starting kit did not honor its independent settings for combination " + mask);
                 if (orbCount == 1) {
                     ItemStack orb = player.getInventory().items.stream()
@@ -181,12 +180,14 @@ public final class ConfigQuestGameTests {
                     helper.assertTrue(orb.hasTag() && ZSSContentIds.SWORD_BASIC.toString().equals(
                             orb.getTag().getString(ProgressionItem.SKILL_TAG)), "Starting orb is not Basic Sword Skill");
                 }
+                AcquisitionService.initializePlayer(player, data);
+                helper.assertTrue(count(player, "links_house") == houseCount && count(player, "skill_orb") == orbCount,
+                        "Repeated initialization duplicated the starting kit for combination " + mask);
                 config.giveLinksHouse.set(true);
                 config.giveBasicSwordOrb.set(true);
                 ZSSPlayerData reloaded = new ZSSPlayerData();
                 reloaded.load(data.save());
                 reloaded.resetLearnedSkills();
-                AcquisitionService.initializePlayer(player, reloaded);
                 AcquisitionService.initializePlayer(player, reloaded);
                 helper.assertTrue(reloaded.receivedStartingGear() && count(player, "links_house") == houseCount
                                 && count(player, "skill_orb") == orbCount,
@@ -662,6 +663,47 @@ public final class ConfigQuestGameTests {
             helper.assertTrue(drops.size() == 1 && drops.get(0).is(ZSSRegistries.getItem("skulltula_token"))
                     && drops.get(0).getCount() == 1, "Gold Skulltula no longer drops exactly one token");
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssConfigQuest")
+    public static void namedZeldaRecognizesEveryMasterSword(GameTestHelper helper) {
+        var villager = helper.spawn(EntityType.VILLAGER, 2, 1, 2);
+        villager.setAge(0);
+        var musician = player(helper);
+        var hand = InteractionHand.MAIN_HAND;
+        musician.setItemInHand(hand, new ItemStack(ZSSRegistries.FAIRY_OCARINA.get()));
+        helper.assertTrue(!QuestService.interactVillager(musician, villager, hand) && !villager.isRemoved()
+                        && musician.getMainHandItem().is(ZSSRegistries.FAIRY_OCARINA.get()),
+                "A Fairy Ocarina converted an unnamed adult villager");
+        villager.setCustomName(Component.literal("塞尔达"));
+        QuestService.convertNamedVillager(villager);
+        var princesses = helper.getLevel().getEntitiesOfClass(zeldaswordskills_remastered.entity.npc.QuestNpc.class,
+                villager.getBoundingBox().inflate(1), npc -> npc.getType() == ZSSRegistries.ZELDA.get());
+        helper.assertTrue(villager.isRemoved() && princesses.size() == 1, "Naming a villager did not create Zelda");
+        var zelda = princesses.get(0);
+        musician.interactOn(zelda, hand);
+        helper.assertTrue(data(musician).escrowOcarina().is(ZSSRegistries.FAIRY_OCARINA.get())
+                        && musician.getMainHandItem().isEmpty(), "Named Zelda did not accept the Fairy Ocarina");
+
+        for (var sword : java.util.List.of(ZSSRegistries.MASTER_SWORD, ZSSRegistries.TEMPERED_SWORD,
+                ZSSRegistries.GOLDEN_SWORD, ZSSRegistries.TRUE_MASTER_SWORD)) {
+            var hero = player(helper);
+            var progress = data(hero);
+            progress.setQuestProgress(ZSSContentIds.ZELDA_TALK, QuestStates.COMPLETE, 1, 0, Map.of());
+            progress.setQuestProgress(ZSSContentIds.MASTER_SWORD_QUEST, QuestStates.STARTED, 1, 0, Map.of());
+            hero.setItemInHand(hand, new ItemStack(ZSSRegistries.KOKIRI_SWORD.get()));
+            hero.interactOn(zelda, hand);
+            helper.assertTrue(count(hero, "ocarina_of_time") == 0, "Zelda accepted an unrelated sword");
+            hero.setItemInHand(hand, new ItemStack(sword.get()));
+            hero.interactOn(zelda, hand);
+            hero.interactOn(zelda, hand);
+            helper.assertTrue(count(hero, "ocarina_of_time") == 1 && hero.getMainHandItem().is(sword.get())
+                            && progress.quests().get(ZSSContentIds.MASTER_SWORD_QUEST).state().equals(QuestStates.COMPLETE)
+                            && progress.quests().get(ZSSContentIds.LIGHT_ARROWS).state().equals(QuestStates.STARTED),
+                    "Zelda did not recognize " + sword.getId() + " exactly once");
+        }
+        zelda.discard();
         helper.succeed();
     }
 

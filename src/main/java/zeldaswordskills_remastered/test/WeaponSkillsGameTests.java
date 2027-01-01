@@ -128,6 +128,30 @@ public final class WeaponSkillsGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
+    public static void dashImmunityExpiresAfterTheLastProtectedTick(GameTestHelper helper) {
+        var player = player(helper);
+        player.setOnGround(true);
+        var data = ZSSCapabilities.get(player).orElseThrow(AssertionError::new);
+        data.setSkillLevel(ZSSContentIds.DASH, 1);
+        var target = target(helper, player);
+        data.combat().setTarget(target.getId());
+        long release = player.level().getGameTime();
+        intent(player, data, ZSSContentIds.DASH, SkillIntentMessage.Action.BEGIN);
+        helper.assertTrue(data.combat().dashPending() && data.combat().dashImmune(release)
+                        && data.combat().dashImmune(release + 10) && !data.combat().dashImmune(release + 11),
+                "Level-one Dash must protect through tick +10, ending at +11");
+        helper.assertTrue(AdvancedSwordSkills.onAttacked(player, data, player.damageSources().inFire())
+                        && AdvancedSwordSkills.onAttacked(player, data, player.damageSources().fall()),
+                "Dash must also block environmental damage");
+        helper.runAfterDelay(11, () -> {
+            helper.assertTrue(!AdvancedSwordSkills.onAttacked(player, data, player.damageSources().inFire()),
+                    "Dash continued blocking damage after expiry");
+            target.discard();
+            helper.succeed();
+        });
+    }
+
     private static void intent(FakePlayer player, zeldaswordskills_remastered.capability.ZSSPlayerData data,
                                net.minecraft.resources.ResourceLocation skill, SkillIntentMessage.Action action) {
         AdvancedSwordSkills.handleIntent(player, data, new SkillIntentMessage(skill, action, Optional.empty()));

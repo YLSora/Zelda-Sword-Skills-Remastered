@@ -83,13 +83,8 @@ public final class DungeonStructureDataProvider implements DataProvider {
             writes.add(DataProvider.saveStable(output, templatePool(type), templatePools.json(poolId(type))));
             writes.add(DataProvider.saveStable(output, structure(type), structureDefinitions.json(structureId(type))));
         }
-        writes.add(DataProvider.saveStable(output, structureSet(List.of(DungeonType.DESERT, DungeonType.EARTH,
-                DungeonType.FOREST, DungeonType.ICE, DungeonType.WATER), 19178327, false),
+        writes.add(DataProvider.saveStable(output, structureSet(),
                 structureSets.json(id("boss_dungeons"))));
-        writes.add(DataProvider.saveStable(output, structureSet(List.of(DungeonType.FIRE), 19385479, true),
-                structureSets.json(id("nether_boss_dungeons"))));
-        writes.add(DataProvider.saveStable(output, structureSet(List.of(DungeonType.END), 19593761, true),
-                structureSets.json(id("end_boss_dungeons"))));
         return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
     }
 
@@ -152,10 +147,11 @@ public final class DungeonStructureDataProvider implements DataProvider {
         return structure;
     }
 
-    private static JsonObject structureSet(List<DungeonType> types, int salt, boolean rare) {
+    private static JsonObject structureSet() {
         JsonObject set = new JsonObject();
         JsonArray structures = new JsonArray();
-        for (DungeonType type : types) {
+        for (DungeonType type : List.of(DungeonType.DESERT, DungeonType.EARTH, DungeonType.FOREST,
+                DungeonType.ICE, DungeonType.WATER, DungeonType.FIRE, DungeonType.END)) {
             JsonObject entry = new JsonObject();
             entry.addProperty("structure", structureId(type).toString());
             entry.addProperty("weight", 1);
@@ -164,10 +160,9 @@ public final class DungeonStructureDataProvider implements DataProvider {
         set.add("structures", structures);
         JsonObject placement = new JsonObject();
         placement.addProperty("type", "minecraft:random_spread");
-        placement.addProperty("salt", salt);
-        placement.addProperty("spacing", rare ? 48 : 24);
-        placement.addProperty("separation", rare ? 16 : 8);
-        if (rare) placement.addProperty("frequency", 0.125F);
+        placement.addProperty("salt", 19178327);
+        placement.addProperty("spacing", 24);
+        placement.addProperty("separation", 8);
         set.add("placement", placement);
         return set;
     }
@@ -184,7 +179,7 @@ public final class DungeonStructureDataProvider implements DataProvider {
         if (type == DungeonType.EARTH) {
             room.set(room.center - 1, 1, room.center, room.material);
             room.set(room.center - 1, 2, room.center, ZSSRegistries.SACRED_FLAME_FARORE.get().defaultBlockState(),
-                    room.blockEntity("sacred_flame_farore"));
+                    room.blockEntity("sacred_flame"));
         }
         return room.build();
     }
@@ -348,13 +343,14 @@ public final class DungeonStructureDataProvider implements DataProvider {
             switch (type) {
                 case DESERT, EARTH, WATER -> placeVanillaChest(center, rewardY, center);
                 case FOREST -> {
-                    if (variant % 5 == 0) placeMasterSwordPedestal(center, rewardY, center);
+                    // Three of every four equally weighted Forest templates contain the Master Sword.
+                    if (variant % 4 < 3) placeMasterSwordPedestal(center, rewardY, center);
                     else placeVanillaChest(center, rewardY, center);
                 }
                 case FIRE -> set(center, rewardY, center, ZSSRegistries.SACRED_FLAME_DIN.get().defaultBlockState(),
-                        blockEntity("sacred_flame_din"));
+                        blockEntity("sacred_flame"));
                 case END -> set(center, rewardY, center, ZSSRegistries.SACRED_FLAME_NAYRU.get().defaultBlockState(),
-                        blockEntity("sacred_flame_nayru"));
+                        blockEntity("sacred_flame"));
                 case ICE -> { }
             }
 

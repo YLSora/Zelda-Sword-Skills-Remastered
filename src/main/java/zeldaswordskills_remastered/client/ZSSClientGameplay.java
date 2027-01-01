@@ -344,20 +344,19 @@ public final class ZSSClientGameplay {
     public static void useInstrument(InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (!event.isUseItem() || minecraft.player == null || minecraft.level == null || minecraft.screen != null) return;
-        ItemStack main = minecraft.player.getMainHandItem();
-        ItemStack offhand = minecraft.player.getOffhandItem();
-        if (!(main.getItem() instanceof InstrumentItem) && !(offhand.getItem() instanceof InstrumentItem)) return;
+        // Forge visits the off hand only when the main-hand interaction has passed.
+        ItemStack held = minecraft.player.getItemInHand(event.getHand());
+        if (!(held.getItem() instanceof InstrumentItem)) return;
         if (minecraft.hitResult instanceof EntityHitResult hit) {
             if (hit.getEntity() instanceof QuestNpc) return;
             if (hit.getEntity() instanceof Villager villager
-                    && (QuestService.isNamedSongTeacher(villager, main)
-                    || QuestService.isNamedSongTeacher(villager, offhand))) return;
+                    && QuestService.isNamedSongTeacher(villager, held)) return;
         }
         if (minecraft.hitResult instanceof BlockHitResult hit) {
             var block = minecraft.level.getBlockState(hit.getBlockPos()).getBlock();
             if (block instanceof zeldaswordskills_remastered.block.WarpStoneBlock
                     || block instanceof zeldaswordskills_remastered.block.InscriptionBlock) return;
-            if (!(main.getItem() instanceof InstrumentItem)
+            if (event.getHand() == InteractionHand.OFF_HAND
                     && (block instanceof zeldaswordskills_remastered.block.LockedChestBlock
                     || block instanceof zeldaswordskills_remastered.block.LockedDoorBlock
                     || block instanceof zeldaswordskills_remastered.block.GossipStoneBlock

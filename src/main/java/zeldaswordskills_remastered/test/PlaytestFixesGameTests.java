@@ -20,7 +20,6 @@ import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
 import zeldaswordskills_remastered.block.BombFlowerBlock;
-import zeldaswordskills_remastered.block.LockedChestBlock;
 import zeldaswordskills_remastered.block.MechanismBlocks;
 import zeldaswordskills_remastered.block.PuzzleMechanismBlocks;
 import zeldaswordskills_remastered.block.entity.StageNineBlockEntities;
@@ -38,47 +37,6 @@ import java.util.UUID;
 @PrefixGameTestTemplate(false)
 public final class PlaytestFixesGameTests {
     private PlaytestFixesGameTests() {}
-
-    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssPlaytestFixes")
-    public static void lockedChestConsumesSmallKeyFromEitherHandAndSupportsSneak(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel();
-        FakePlayer player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "[Key_Fix]"));
-        player.getAbilities().instabuild = false;
-
-        BlockPos pos = helper.absolutePos(new BlockPos(2, 1, 2));
-        LockedChestBlock chest = ZSSRegistries.CHEST_LOCKED.get();
-        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
-
-        // 1. Main-hand single small_key unlocks chest, becomes empty, and makes chest breakable
-        level.setBlockAndUpdate(pos, chest.defaultBlockState());
-        helper.assertTrue(level.getBlockState(pos).getDestroyProgress(player, level, pos) == 0.0F,
-                "Locked chest must remain unmineable before unlocking");
-        ItemStack singleMain = new ItemStack(ZSSRegistries.getItem("small_key"), 1);
-        helper.assertTrue(singleMain.doesSneakBypassUse(level, pos, player),
-                "small_key must bypass sneak on LockedChestBlock");
-        player.setItemInHand(InteractionHand.MAIN_HAND, singleMain);
-        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
-        chest.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
-        helper.assertTrue(level.getBlockState(pos).getValue(LockedChestBlock.UNLOCKED),
-                "Main-hand small_key failed to unlock LockedChestBlock");
-        helper.assertTrue(player.getMainHandItem().isEmpty(),
-                "Single main-hand small_key was not consumed to empty");
-        helper.assertTrue(level.getBlockState(pos).getDestroyProgress(player, level, pos) > 0.0F,
-                "Unlocked chest should become breakable in survival");
-
-        // 2. Off-hand small_key unlocks chest when Minecraft dispatches MAIN_HAND first
-        level.setBlockAndUpdate(pos, chest.defaultBlockState());
-        ItemStack offhandKey = new ItemStack(ZSSRegistries.getItem("small_key"), 2);
-        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-        player.setItemInHand(InteractionHand.OFF_HAND, offhandKey);
-        chest.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
-        helper.assertTrue(level.getBlockState(pos).getValue(LockedChestBlock.UNLOCKED),
-                "Off-hand small_key failed to unlock LockedChestBlock via MAIN_HAND dispatch");
-        helper.assertTrue(offhandKey.getCount() == 1,
-                "Off-hand small_key did not decrement from 2 to 1, got " + offhandKey.getCount());
-
-        helper.succeed();
-    }
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft", batch = "zssPlaytestFixes", timeoutTicks = 120)
     public static void bombBlastsCrackedSecretWallToAirWhileUnbreakableSurvives(GameTestHelper helper) {

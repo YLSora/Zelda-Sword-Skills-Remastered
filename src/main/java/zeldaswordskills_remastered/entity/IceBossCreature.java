@@ -19,6 +19,7 @@ import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import zeldaswordskills_remastered.worldgen.DungeonBoss;
@@ -88,8 +89,10 @@ public final class IceBossCreature extends Illusioner implements DungeonBoss {
         return result;
     }
 
-    @Override protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
-        super.dropCustomDeathLoot(source, looting, recentlyHit);
+    @Override protected void dropAllDeathLoot(DamageSource source) {
+        super.dropAllDeathLoot(source);
+        if (shouldDropLoot() && !level().getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT))
+            dropFromLootTable(source, lastHurtByPlayerTime > 0);
         DungeonController.completeBoss(this);
     }
 

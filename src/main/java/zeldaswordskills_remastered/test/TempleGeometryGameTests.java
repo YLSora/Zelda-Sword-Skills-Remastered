@@ -37,6 +37,7 @@ public final class TempleGeometryGameTests {
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft", batch = "zssTempleGeometry")
     public static void allTemplatesKeepTheirFurnishings(GameTestHelper helper) {
+        int forestPedestals = 0;
         for (DungeonType type : DungeonType.values()) for (int variant = 0; variant < 20; variant++) {
             var template = helper.getLevel().getStructureManager().get(DungeonStructureDataProvider.templateId(type, variant)).orElseThrow();
             helper.assertTrue(template.getSize().equals(new BlockPos((11 + variant % 5) * 3,
@@ -49,6 +50,10 @@ public final class TempleGeometryGameTests {
                 var block = (CompoundTag) entry;
                 String name = palette.getCompound(block.getInt("state")).getString("Name");
                 if (block.contains("nbt")) counts.merge(name, 1, Integer::sum);
+                if (name.startsWith("zeldaswordskills_remastered:sacred_flame_")) {
+                    helper.assertTrue(block.getCompound("nbt").getString("id").equals("zeldaswordskills_remastered:sacred_flame"),
+                            "Wrong sacred flame block entity in " + type + "/" + variant);
+                }
                 if (name.contains(":door_boss_")) doors++;
                 if (type == DungeonType.END) {
                     helper.assertTrue(!name.equals("minecraft:water")
@@ -78,8 +83,9 @@ public final class TempleGeometryGameTests {
                 }
             }
             Map<String, Integer> expected = new HashMap<>();
+            boolean hasPedestal = type == DungeonType.FOREST && counts.containsKey("zeldaswordskills_remastered:pedestal");
             boolean chestCenter = type == DungeonType.DESERT || type == DungeonType.EARTH || type == DungeonType.WATER
-                    || type == DungeonType.FOREST && variant % 5 != 0;
+                    || type == DungeonType.FOREST && !hasPedestal;
             int chests = (chestCenter ? 1 : 0) + (variant % 10 == 0 ? 1 : 0);
             if (chests > 0) expected.put("minecraft:chest", chests);
             int jars = counts.getOrDefault("zeldaswordskills_remastered:ceramic_jar", 0);
@@ -90,12 +96,16 @@ public final class TempleGeometryGameTests {
                 expected.put("zeldaswordskills_remastered:chest_locked", 1);
             if (variant % 7 == 0 && !(type == DungeonType.EARTH && variant == 0) && !(type == DungeonType.END && variant == 7))
                 expected.put("zeldaswordskills_remastered:chest_invisible", 1);
-            if (type == DungeonType.FOREST && variant % 5 == 0) expected.put("zeldaswordskills_remastered:pedestal", 1);
+            if (hasPedestal) {
+                forestPedestals++;
+                expected.put("zeldaswordskills_remastered:pedestal", 1);
+            }
             if (type == DungeonType.FIRE) expected.put("zeldaswordskills_remastered:sacred_flame_din", 1);
             if (type == DungeonType.END) expected.put("zeldaswordskills_remastered:sacred_flame_nayru", 1);
             if (type == DungeonType.EARTH) expected.put("zeldaswordskills_remastered:sacred_flame_farore", 1);
             helper.assertTrue(counts.equals(expected) && doors == 2, "Furnishing count changed: " + type + "/" + variant + " " + counts);
         }
+        helper.assertTrue(forestPedestals == 15, "Expected 15 of 20 Forest templates to contain a pedestal, found " + forestPedestals);
         var stone = ZSSRegistries.SECRET_STONE_NETHER_WART_BLOCK.get();
         helper.assertTrue(DungeonStructureDataProvider.structureId(DungeonType.END).getPath().equals("end_dungeon")
                 && DungeonStructureDataProvider.templateId(DungeonType.END, 0).getPath().equals("end_dungeon/room_00"),

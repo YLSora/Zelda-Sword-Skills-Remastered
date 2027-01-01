@@ -66,9 +66,7 @@ public final class PedestalBlock extends BaseEntityBlock {
         }
 
         if (pedestal.isUnlocked() && pedestal.hasSword()) {
-            boolean master = pedestal.sword().is(zeldaswordskills_remastered.registry.ZSSRegistries.MASTER_SWORD.get());
-            if (!level.isClientSide && pedestal.retrieveSword() && master && player instanceof ServerPlayer serverPlayer)
-                zeldaswordskills_remastered.progression.ZSSAdvancementService.swordProgress(serverPlayer, "sword.master");
+            if (player instanceof ServerPlayer serverPlayer) pedestal.retrieveSword(serverPlayer);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 

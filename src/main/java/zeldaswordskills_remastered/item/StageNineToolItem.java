@@ -275,7 +275,7 @@ public final class StageNineToolItem extends Item {
             case SLINGSHOT -> Math.max(4, 12 - level * 2); default -> 10; };
     }
 
-    private static boolean consumeMagic(ServerPlayer player, float amount) {
+    static boolean consumeMagic(ServerPlayer player, float amount) {
         boolean consumed = ZSSCapabilities.get(player).map(data -> {
             if (!data.consumeMagic(amount)) return false;
             ZSSNetwork.syncPlayerData(player);

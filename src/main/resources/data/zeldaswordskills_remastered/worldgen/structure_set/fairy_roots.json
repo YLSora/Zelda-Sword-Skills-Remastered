@@ -2,7 +2,7 @@
   "structures": [{"structure": "zeldaswordskills_remastered:fairy_root", "weight": 1}],
   "placement": {
     "type": "minecraft:random_spread",
-    "spacing": 30,
+    "spacing": 28,
     "separation": 18,
     "salt": 624913807,
     "spread_type": "linear"

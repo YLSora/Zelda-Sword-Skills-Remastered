@@ -40,7 +40,7 @@ public final class DoorAndDekuGameTests {
         level.setBlockAndUpdate(pos, door.defaultBlockState());
         level.setBlockAndUpdate(pos.above(), door.defaultBlockState().setValue(LockedDoorBlock.HALF, DoubleBlockHalf.UPPER));
         var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false);
-        for (String id : new String[]{"small_key", "big_key"}) {
+        for (String id : new String[]{"small_key", "big_key", "dungeon_key"}) {
             var wrong = new ItemStack(ZSSRegistries.getItem(id));
             player.setItemInHand(InteractionHand.MAIN_HAND, wrong);
             door.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
@@ -101,13 +101,16 @@ public final class DoorAndDekuGameTests {
     }
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft")
-    public static void dungeonKeysOpenMatchingDoors(GameTestHelper helper) {
+    public static void templeBigKeysOpenOnlyMatchingBossDoorsAndRemainReusable(GameTestHelper helper) {
         var level = helper.getLevel();
         var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "[Door_Test]"));
         player.getAbilities().instabuild = false;
         BlockPos pos = helper.absolutePos(new BlockPos(2, 1, 2));
+        var lowerHit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false);
+        var tested = java.util.EnumSet.noneOf(DungeonType.class);
         for (var entry : ZSSRegistries.BOSS_DOORS) {
             var door = entry.get();
+            tested.add(door.dungeonType());
             level.setBlockAndUpdate(pos, door.defaultBlockState());
             level.setBlockAndUpdate(pos.above(), door.defaultBlockState().setValue(LockedDoorBlock.HALF, DoubleBlockHalf.UPPER));
             var hit = new BlockHitResult(Vec3.atCenterOf(pos.above()), Direction.NORTH, pos.above(), false);
@@ -118,21 +121,30 @@ public final class DoorAndDekuGameTests {
             door.use(level.getBlockState(pos.above()), level, pos.above(), player, InteractionHand.MAIN_HAND, hit);
             helper.assertTrue(!level.getBlockState(pos).getValue(LockedDoorBlock.UNLOCKED) && wrong.getCount() == 1,
                     "Wrong key unlocked door or was consumed");
-            for (String id : new String[]{"small_key", "big_key"}) {
+            for (String id : new String[]{"small_key", "big_key", "dungeon_key"}) {
                 var other = new ItemStack(ZSSRegistries.getItem(id));
                 player.setItemInHand(InteractionHand.MAIN_HAND, other);
-                door.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
+                door.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, lowerHit);
                 helper.assertTrue(!level.getBlockState(pos).getValue(LockedDoorBlock.UNLOCKED)
-                        && other.getCount() == 1, "Small or unbound big key unlocked temple door or was consumed");
+                        && other.getCount() == 1, id + " unlocked temple door or was consumed");
             }
             var key = BigKeyItem.forDungeon(ZSSRegistries.getItem("big_key"), door.dungeonType().id());
             var tooltip = new ArrayList<Component>();
             key.getItem().appendHoverText(key, level, tooltip, TooltipFlag.NORMAL);
             helper.assertTrue(tooltip.size() == 1 && !tooltip.get(0).getString().isBlank(), "Bound key tooltip is empty");
+            player.setItemInHand(InteractionHand.MAIN_HAND, key.copy());
+            door.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, lowerHit);
+            helper.assertTrue(level.getBlockState(pos).getValue(LockedDoorBlock.UNLOCKED)
+                            && ItemStack.matches(player.getMainHandItem(), key),
+                    "Main-hand Big Key must unlock the lower half without consumption: " + door.dungeonType());
+
+            // Reuse the same key on a fresh locked door, this time via the upper half.
+            level.setBlockAndUpdate(pos, door.defaultBlockState());
+            level.setBlockAndUpdate(pos.above(), door.defaultBlockState().setValue(LockedDoorBlock.HALF, DoubleBlockHalf.UPPER));
+            player.setItemInHand(InteractionHand.OFF_HAND, player.getMainHandItem());
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
-            player.setItemInHand(InteractionHand.OFF_HAND, key);
             door.use(level.getBlockState(pos.above()), level, pos.above(), player, InteractionHand.MAIN_HAND, hit);
-            helper.assertTrue(key.getCount() == 1, "Matching temple key was consumed");
+            helper.assertTrue(ItemStack.matches(player.getOffhandItem(), key), "Matching temple key was consumed or changed");
             door.neighborChanged(level.getBlockState(pos), level, pos, Blocks.STONE, pos.east(), false);
             for (BlockPos half : java.util.List.of(pos, pos.above())) {
                 var state = level.getBlockState(half);
@@ -141,7 +153,7 @@ public final class DoorAndDekuGameTests {
                 var shape = state.getShape(level, half).bounds();
                 helper.assertTrue(shape.getXsize() == 3.0 / 16.0, "Open north door must lie along west edge");
             }
-            door.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
+            door.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, lowerHit);
             helper.assertTrue(!level.getBlockState(pos).getValue(LockedDoorBlock.OPEN), "Unlocked door cannot close manually");
             level.setBlockAndUpdate(pos.east(), Blocks.REDSTONE_BLOCK.defaultBlockState());
             helper.assertTrue(level.getBlockState(pos).getValue(LockedDoorBlock.OPEN), "Powered door did not open");
@@ -162,11 +174,12 @@ public final class DoorAndDekuGameTests {
                             "Skeleton key did not unlock both temple door halves: " + door.dungeonType());
                 }
                 helper.assertTrue(skeleton.getCount() == 1, "Temple door must consume one skeleton key from " + hand);
-                door.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, hit);
+                door.use(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, lowerHit);
                 helper.assertTrue(skeleton.getCount() == 1, "Unlocked temple door consumed another skeleton key");
                 level.removeBlock(pos, false);
             }
         }
+        helper.assertTrue(tested.equals(java.util.EnumSet.allOf(DungeonType.class)), "Missing a temple's boss door");
         var empty = new ItemStack(ZSSRegistries.getItem("big_key"));
         var tooltip = new ArrayList<Component>();
         empty.getItem().appendHoverText(empty, level, tooltip, TooltipFlag.NORMAL);

@@ -190,7 +190,7 @@ public final class MagmaVaultBuilder {
                 List.of(LocalAction.spawnKeyChest(keyChest.getX(), keyChest.getY(), keyChest.getZ(), Direction.NORTH)),
                 false, false);
 
-        // --- Small-Key-only F1 -> F2 dungeon_iron_door at (15, 3, 21) ---
+        // --- Locked F1 -> F2 dungeon_iron_door at (15, 3, 21) ---
         BlockPos door = mirrored ? V1_F1_DOOR : V0_F1_DOOR;
         canvas.placeDungeonIronDoor(door.getX(), door.getY(), door.getZ(), Direction.NORTH, palette);
 

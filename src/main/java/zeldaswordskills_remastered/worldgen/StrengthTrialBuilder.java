@@ -252,7 +252,7 @@ public final class StrengthTrialBuilder {
         // Full-height unbreakable North divider at z = 9 separating Main Hall from North Descent Gallery
         canvas.buildUnbreakableDividerZ(2, B2_FLOOR_Y, 9, 28, B2_CEIL_Y, palette);
 
-        // Small-Key-only B2 -> B3 dungeon_iron_door at (15, 13, 9)
+        // Locked B2 -> B3 dungeon_iron_door at (15, 13, 9)
         BlockPos door = mirrored ? V1_B2_DOOR : V0_B2_DOOR;
         canvas.placeDungeonIronDoor(door.getX(), door.getY(), door.getZ(), Direction.SOUTH, palette);
 

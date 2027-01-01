@@ -17,6 +17,7 @@ import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraftforge.registries.ForgeRegistries;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
 import zeldaswordskills_remastered.capability.ZSSPlayerData;
+import zeldaswordskills_remastered.combat.MasterMode;
 import zeldaswordskills_remastered.config.ZSSConfig;
 import zeldaswordskills_remastered.entity.LegacyCreature;
 import zeldaswordskills_remastered.item.ProgressionItem;
@@ -34,8 +35,7 @@ public final class AcquisitionService {
     private static final String JELLY_UNLOCK_PREFIX = ZeldaSwordSkills_Remastered.MOD_ID + ":jelly_trade_";
     private static final int LON_LON_WINDOW = 6_000;
     private static final int LON_LON_COOLDOWN_TICKS = 24_000;
-    private static final int TEMPERED_SWORD_KILLS = 300;
-    public static final int GOLDEN_SWORD_REQUIRED_KILLS = TEMPERED_SWORD_KILLS + 1;
+    public static final int GOLDEN_SWORD_REQUIRED_KILLS = 300;
 
     private static final Map<String, PotionTrade> JELLY_TRADES = Map.of(
             "chu_jelly_red", new PotionTrade("red_potion", 8),
@@ -94,16 +94,16 @@ public final class AcquisitionService {
     }
 
     public static void recordTemperedSwordKill(ServerPlayer player, LivingEntity victim) {
-        if (!(victim instanceof Monster)) return;
         ItemStack sword = player.getMainHandItem();
-        if (!sword.is(ZSSRegistries.TEMPERED_SWORD.get())) return;
+        if (!sword.is(ZSSRegistries.TEMPERED_SWORD.get()) || !MasterMode.isEnemy(victim) || victim.isAlliedTo(player)) return;
         int kills = sword.getOrCreateTag().getInt("zss_kills");
-        sword.getOrCreateTag().putInt("zss_kills", Math.min(GOLDEN_SWORD_REQUIRED_KILLS, kills + 1));
-        if (kills < GOLDEN_SWORD_REQUIRED_KILLS && kills + 1 >= GOLDEN_SWORD_REQUIRED_KILLS)
+        if (kills >= GOLDEN_SWORD_REQUIRED_KILLS) return;
+        sword.getOrCreateTag().putInt("zss_kills", kills + 1);
+        if (kills + 1 == GOLDEN_SWORD_REQUIRED_KILLS) {
             player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
                     "message.zeldaswordskills_remastered.tempered_sword_ready"));
-        if (kills < TEMPERED_SWORD_KILLS && kills + 1 >= TEMPERED_SWORD_KILLS)
             ZSSAdvancementService.swordProgress(player, "sword.evil");
+        }
     }
 
     private static boolean upgradeAtFairy(ServerPlayer player, InteractionHand hand, ItemStack held,
@@ -132,7 +132,7 @@ public final class AcquisitionService {
             if (bowLevel >= 3) return false;
             result = held.copy();
             result.getOrCreateTag().putInt("fairy_level", bowLevel + 1);
-            emeralds = (bowLevel + 1) * 192;
+            emeralds = bowLevel * 64;
         } else if (held.is(ZSSRegistries.getItem("slingshot"))) {
             result = stack("scattershot");
             emeralds = 128;

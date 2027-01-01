@@ -35,9 +35,9 @@ import zeldaswordskills_remastered.registry.ZSSRegistries;
  * Unbreakable, redstone-immune dungeon iron door for Zelda puzzle chambers.
  *
  * <p>Cannot be broken in Survival, cannot be blown up, and ignores all redstone signals.
- * While locked ({@code UNLOCKED == false}), only right-clicking with a {@code small_key}
+ * While locked ({@code UNLOCKED == false}), only right-clicking with a {@code dungeon_key}
  * (main hand or off-hand) consumes one key and unlocks the door; any other interaction
- * plays a locked rattle and prompts the player that a Small Key is required.
+ * plays a locked rattle and prompts the player that a Dungeon Key is required.
  */
 @SuppressWarnings("deprecation")
 public final class DungeonIronDoorBlock extends HorizontalDirectionalBlock {
@@ -118,7 +118,7 @@ public final class DungeonIronDoorBlock extends HorizontalDirectionalBlock {
         if (!lowerState.is(this)) return InteractionResult.CONSUME;
 
         if (!lowerState.getValue(UNLOCKED)) {
-            if (!consumeSmallKey(player, hand) && !consumeSmallKey(player,
+            if (!consumeDungeonKey(player, hand) && !consumeDungeonKey(player,
                     hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND)) {
                 level.playSound(null, pos, SoundEvents.CHEST_LOCKED, SoundSource.BLOCKS, 0.75F, 0.85F);
                 player.displayClientMessage(Component.translatable("message.zeldaswordskills_remastered.dungeon_door.locked"), true);
@@ -138,9 +138,9 @@ public final class DungeonIronDoorBlock extends HorizontalDirectionalBlock {
         return InteractionResult.CONSUME;
     }
 
-    private boolean consumeSmallKey(Player player, InteractionHand hand) {
+    private boolean consumeDungeonKey(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (!stack.is(ZSSRegistries.getItem("small_key"))) {
+        if (!stack.is(ZSSRegistries.getItem("dungeon_key"))) {
             return false;
         }
         if (!player.getAbilities().instabuild) {

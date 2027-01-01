@@ -17,7 +17,7 @@
     {
       "model": "zeldaswordskills_remastered:item/bow_hero_3",
       "predicate": {
-        "minecraft:pull": 0.9,
+        "minecraft:pull": 1.0,
         "minecraft:pulling": 1.0
       }
     }

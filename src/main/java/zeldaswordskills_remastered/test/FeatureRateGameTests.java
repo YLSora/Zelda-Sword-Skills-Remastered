@@ -36,10 +36,12 @@ public final class FeatureRateGameTests {
         var level = helper.getLevel();
         var registry = level.registryAccess().registryOrThrow(Registries.PLACED_FEATURE);
         var rates = ZSSConfig.SERVER.featureMultipliers;
-        helper.assertTrue(rates.size() == 7, "Expected seven small feature settings");
+        helper.assertTrue(rates.keySet().equals(java.util.Set.of("surface_jars", "underground_jars", "nether_jars",
+                        "surface_bomb_flowers", "underground_bomb_flowers", "gossip_stone", "song_pillar")),
+                "Small feature settings no longer match the seven registered placements");
         for (var entry : rates.entrySet()) {
             String key = entry.getKey();
-            var feature = registry.get(DungeonLootTables.id(key));
+            var feature = registry.getOptional(DungeonLootTables.id(key)).orElseThrow();
             var context = new PlacementContext(level, level.getChunkSource().getGenerator(), Optional.of(feature));
             var modifiers = feature.placement();
             helper.assertTrue(modifiers.get(0).type() == ZSSRegistries.FEATURE_RATE.get()

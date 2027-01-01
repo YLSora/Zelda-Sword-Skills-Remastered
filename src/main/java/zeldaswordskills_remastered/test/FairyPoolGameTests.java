@@ -207,7 +207,7 @@ public final class FairyPoolGameTests {
         var structure = registries.registryOrThrow(Registries.STRUCTURE).get(DungeonLootTables.id("fairy_pool"));
         var placement = (RandomSpreadStructurePlacement) registries.registryOrThrow(Registries.STRUCTURE_SET)
                 .get(DungeonLootTables.id("fairy_pools")).placement();
-        helper.assertTrue(placement.spacing() == 40 && placement.separation() == 24, "Pool spacing changed");
+        helper.assertTrue(placement.spacing() == 28 && placement.separation() == 24, "Wrong fairy pool spacing");
         var biomes = registries.registryOrThrow(Registries.BIOME);
         for (var biome : List.of(net.minecraft.world.level.biome.Biomes.PLAINS, net.minecraft.world.level.biome.Biomes.SUNFLOWER_PLAINS,
                 net.minecraft.world.level.biome.Biomes.FLOWER_FOREST, net.minecraft.world.level.biome.Biomes.OLD_GROWTH_BIRCH_FOREST,

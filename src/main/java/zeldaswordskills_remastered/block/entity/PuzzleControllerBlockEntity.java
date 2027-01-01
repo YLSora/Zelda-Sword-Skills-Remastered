@@ -48,7 +48,7 @@ import java.util.List;
  * <p>Replaces fragile vanilla redstone wiring with deterministic condition -&gt; action puzzle events:
  * exact multi-depth peg riddles, heavy rune sockets, crystal switches, whip levers, broken secret/quake walls,
  * Solar (Day/Night &amp; Sun's Song) crests, Hydro (Song of Storms &amp; flood/drain) basins, portcullis gates,
- * materializing Small Key chests, and safe decoy traps.
+ * materializing Dungeon Key chests, and safe decoy traps.
  */
 public final class PuzzleControllerBlockEntity extends BlockEntity {
     public static final int CHECK_INTERVAL_TICKS = 5;
@@ -260,7 +260,7 @@ public final class PuzzleControllerBlockEntity extends BlockEntity {
     }
 
     public static boolean isWhipKey(ItemEntity item) {
-        return item.getItem().is(ZSSRegistries.getItem("small_key")) && item.getPersistentData().contains(WHIP_KEY_POS);
+        return item.getItem().is(ZSSRegistries.getItem("dungeon_key")) && item.getPersistentData().contains(WHIP_KEY_POS);
     }
 
     /** A one-shot controller cannot issue a second key if a pull breaks off over the chasm. */
@@ -567,7 +567,7 @@ public final class PuzzleControllerBlockEntity extends BlockEntity {
                         BlockState chestState = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, facing);
                         level.setBlock(p0, chestState, Block.UPDATE_ALL);
                         if (level.getBlockEntity(p0) instanceof ChestBlockEntity chest) {
-                            chest.setItem(13, new ItemStack(ZSSRegistries.getItem("small_key"), 1));
+                            chest.setItem(13, new ItemStack(ZSSRegistries.getItem("dungeon_key"), 1));
                             chest.setChanged();
                             if (solvedAt == null) solvedAt = p0;
                         }
@@ -580,8 +580,8 @@ public final class PuzzleControllerBlockEntity extends BlockEntity {
                     if (nowActive) {
                         ItemEntity key = new ItemEntity(level,
                                 p0.getX() + 0.5D, p0.getY() + 0.4D, p0.getZ() + 0.5D,
-                                new ItemStack(ZSSRegistries.getItem("small_key"), 1));
-                        // Only the displayed entity is special. A collected key remains an ordinary Small Key.
+                                new ItemStack(ZSSRegistries.getItem("dungeon_key"), 1));
+                        // Only the displayed entity is special. A collected key remains an ordinary Dungeon Key.
                         key.getPersistentData().putLong(WHIP_KEY_POS, p0.asLong());
                         key.setUnlimitedLifetime();
                         key.setInvulnerable(true);

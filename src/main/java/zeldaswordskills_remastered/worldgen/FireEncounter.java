@@ -49,17 +49,9 @@ public final class FireEncounter {
     }
 
     public static void tick(ServerLevel level, DungeonCore core) {
-        if (level.getDifficulty() == Difficulty.PEACEFUL) {
-            // Unloaded participants stay bound until they can be discarded, never respawned over.
-            for (var uuid : core.bossUuids()) {
-                Entity entity = level.getEntity(uuid);
-                if (entity != null) { entity.discard(); core.removeBoss(uuid); }
-            }
-            for (var uuid : core.fireReinforcements()) {
-                Entity entity = level.getEntity(uuid);
-                if (entity != null) { entity.discard(); core.removeFireReinforcement(uuid); }
-            }
-            if (core.bossUuids().isEmpty() && core.fireReinforcements().isEmpty()) {
+        if (level.getDifficulty() == Difficulty.PEACEFUL) core.cancelBattle();
+        if (core.battleCancelling()) {
+            if (DungeonController.discardParticipants(level, core, core.fireReinforcements(), core::removeFireReinforcement)) {
                 setDoor(level, core, true);
                 core.resetFireBattle();
             }
@@ -127,13 +119,12 @@ public final class FireEncounter {
         BlockPos pos = null;
         if (entity.getPersistentData().contains(CORE_POS, net.minecraft.nbt.Tag.TAG_LONG)) {
             pos = BlockPos.of(entity.getPersistentData().getLong(CORE_POS));
-        } else if (cancelled && entity instanceof zeldaswordskills_remastered.entity.FireBossCreature boss) {
-            pos = boss.dungeonCorePos().orElse(null);
         }
         if (pos != null && level.getBlockEntity(pos) instanceof DungeonCore core
-                && core.dungeonType().orElse(null) == DungeonType.FIRE) {
+                && core.dungeonType().orElse(null) == DungeonType.FIRE
+                && core.fireReinforcements().contains(entity.getUUID())) {
+            if (cancelled) core.cancelBattle();
             core.removeFireReinforcement(entity.getUUID());
-            if (cancelled) core.removeBoss(entity.getUUID());
         }
     }
 

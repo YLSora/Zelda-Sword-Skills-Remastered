@@ -1,13 +1,17 @@
 package zeldaswordskills_remastered.test;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.GsonHelper;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.loot.LootDataType;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
@@ -19,11 +23,16 @@ import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import zeldaswordskills_remastered.ZeldaSwordSkills_Remastered;
 import zeldaswordskills_remastered.block.entity.StageNineBlockEntities.Storage;
+import zeldaswordskills_remastered.config.ZSSConfig;
 import zeldaswordskills_remastered.data.DungeonLootTables;
 import zeldaswordskills_remastered.data.DungeonStructureDataProvider;
 import zeldaswordskills_remastered.registry.ZSSContentIds;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 import zeldaswordskills_remastered.worldgen.DungeonType;
+
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 
 @GameTestHolder(ZeldaSwordSkills_Remastered.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -36,7 +45,8 @@ public final class DungeonLootGameTests {
             String pendant=switch(type) { case DESERT->"pendant_courage";case ICE->"pendant_power";case WATER->"pendant_wisdom";default->null; };
             var params=new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN,Vec3.ZERO).create(LootContextParamSets.CHEST);
             var table=level.getServer().getLootData().getLootTable(DungeonLootTables.temple(type,true));
-            boolean themed=false;
+            var theme = DungeonLootTables.id("chests/pools/" + type.getSerializedName());
+            checkGuaranteedChoices(helper, theme, Set.of(Set.of(themedItems(type))));
             for(long seed=1;seed<=100;seed++) {
                 var loot=table.getRandomItems(params,seed);
                 helper.assertTrue(loot.stream().noneMatch(stack->stack.is(ZSSRegistries.getItem("heart_piece"))),"Temple chest contained a heart piece: "+type);
@@ -46,29 +56,22 @@ public final class DungeonLootGameTests {
                 loot.stream().filter(stack->stack.is(ZSSRegistries.getItem("skill_orb"))).forEach(stack->
                         helper.assertTrue(ZSSContentIds.SKILLS.stream().filter(id->!id.equals(ZSSContentIds.BONUS_HEART))
                                 .anyMatch(id->id.toString().equals(stack.getOrCreateTag().getString("skill"))),"Invalid or bonus-heart random skill"));
-                themed|=loot.stream().anyMatch(stack->java.util.Arrays.stream(themedItems(type))
-                        .anyMatch(name->stack.is(ZSSRegistries.getItem(name))));
             }
             checkSpecialRewards(helper, table, params, type);
-            helper.assertTrue(themed,"Missing themed reward branch: "+type);
         }
+        helper.succeed();
+    }
+
+    @GameTest(template="zssgametests.empty",templateNamespace="minecraft",batch="zssLoot")
+    public static void fairyChestsGrantOneOfFourEqualBonusesAlongsideEnvironmentLoot(GameTestHelper helper) {
+        var level = helper.getLevel();
         var secretParams=new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN,Vec3.ZERO).create(LootContextParamSets.CHEST);
-        assertOneHeartPiece(helper,level.getServer().getLootData().getLootTable(DungeonLootTables.FAIRY_POOL),secretParams);
-        for (String environment : new String[]{"land", "mountain", "ocean"}) {
-            assertOneHeartPiece(helper,level.getServer().getLootData().getLootTable(DungeonLootTables.id("chests/fairy_pool/"+environment)),secretParams);
-        }
-        assertOneHeartPiece(helper,level.getServer().getLootData().getLootTable(DungeonLootTables.FAIRY_ROOT),secretParams);
-        for (String gate : new String[]{"peg_wooden", "light_block", "peg_rusty", "heavy_block", "time_block", "quake_stone", "door_locked"}) {
-            helper.assertTrue(level.getServer().getLootData().getLootTable(DungeonLootTables.id("chests/pools/fairy_rewards/"+gate)) != LootTable.EMPTY,
-                    "Migrated fairy reward table is missing: " + gate);
-        }
-        boolean netherReward = false, lavaReward = false;
-        for (long seed = 1; seed <= 1000; seed++) {
-            var loot = level.getServer().getLootData().getLootTable(DungeonLootTables.FAIRY_ROOT).getRandomItems(secretParams, seed);
-            netherReward |= loot.stream().anyMatch(stack -> stack.is(ZSSRegistries.getItem("fire_bomb")));
-            lavaReward |= loot.stream().anyMatch(stack -> stack.is(ZSSRegistries.getItem("goron_tunic_boots")));
-        }
-        helper.assertTrue(netherReward && lavaReward, "Fairy root lost a Nether or lava reward branch");
+        checkFairyChest(helper, secretParams, DungeonLootTables.FAIRY_POOL, Set.of("land", "mountain", "ocean"),
+                Map.of("peg_wooden", "silver_gauntlets", "light_block", "skull_hammer",
+                        "time_block", "chests/pools/boss", "door_locked", "magic_container"));
+        checkFairyChest(helper, secretParams, DungeonLootTables.FAIRY_ROOT, Set.of("nether", "lava"),
+                Map.of("peg_rusty", "golden_gauntlets", "heavy_block", "chests/pools/boss",
+                        "quake_stone", "master_ore", "door_locked", "magic_container"));
         var lava = level.getServer().getLootData().getLootTable(DungeonLootTables.id("chests/pools/lava"));
         var seeds = net.minecraft.util.RandomSource.create(0x6070L);
         var counts = new java.util.HashMap<net.minecraft.world.item.Item, Integer>();
@@ -82,36 +85,87 @@ public final class DungeonLootGameTests {
             int count = counts.getOrDefault(ZSSRegistries.getItem(piece), 0);
             helper.assertTrue(count >= 145 && count <= 255, "Unexpected lava drop rate for " + piece + ": " + count + "/4600");
         }
-        for(String environment:new String[]{"nether", "lava"}) {
-            assertOneHeartPiece(helper,level.getServer().getLootData().getLootTable(DungeonLootTables.id("chests/fairy_root/"+environment)),secretParams);
-        }
         for(String environment:new String[]{"land", "mountain", "ocean", "nether", "lava"}) {
             for(boolean locked:new boolean[]{false,true}) helper.assertTrue(level.getServer().getLootData().getLootTable(
                     DungeonLootTables.id("chests/secret/"+environment+(locked?"_locked":"")))==LootTable.EMPTY,
                     "Retired secret-room loot remains loaded");
         }
-        var keys=level.getServer().getLootData().getLootTable(DungeonLootTables.id("chests/pools/big_keys"));
-        var seen=new java.util.HashSet<String>();
-        var params=new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN,Vec3.ZERO).create(LootContextParamSets.CHEST);
-        for(int seed=1;seed<=100;seed++) keys.getRandomItems(params,seed).forEach(stack->seen.add(stack.getOrCreateTag().getString("dungeon")));
-        helper.assertTrue(seen.equals(java.util.Arrays.stream(DungeonType.values()).map(type->type.id().toString()).collect(java.util.stream.Collectors.toSet())),"Not all seven keys are obtainable");
         helper.succeed();
+    }
+
+    private static void checkFairyChest(GameTestHelper helper, LootParams params, ResourceLocation chest,
+                                        Set<String> environments, Map<String, String> bonuses) {
+        var lootData = helper.getLevel().getServer().getLootData();
+        assertOneHeartPiece(helper, lootData.getLootTable(chest), params);
+        var environmentTables = new HashSet<String>();
+        for (String environment : environments) {
+            var id = chest.withSuffix("/" + environment);
+            environmentTables.add(id.getPath());
+            assertOneHeartPiece(helper, lootData.getLootTable(id), params);
+        }
+        var bonusTables = new HashSet<String>();
+        bonuses.forEach((gate, reward) -> {
+            var id = DungeonLootTables.id("chests/pools/fairy_rewards/" + gate);
+            bonusTables.add(id.getPath());
+            checkGuaranteedChoices(helper, id, Set.of(Set.of(reward)));
+            var drop = lootData.getLootTable(id).getRandomItems(params, 12345L);
+            helper.assertTrue(drop.size() == 1 && (reward.equals("chests/pools/boss")
+                            || drop.get(0).is(ZSSRegistries.getItem(reward)) && drop.get(0).getCount() == 1),
+                    "Expected one " + reward + " reward from " + id + ", got " + drop);
+        });
+        // The environment can also roll boss equipment, so counting it in the combined chest is ambiguous.
+        checkGuaranteedChoices(helper, chest, Set.of(environmentTables, bonusTables));
+    }
+
+    private static void checkGuaranteedChoices(GameTestHelper helper, ResourceLocation id, Set<Set<String>> expected) {
+        var table = helper.getLevel().getServer().getLootData().getLootTable(id);
+        var pools = LootDataType.TABLE.parser().toJsonTree(table).getAsJsonObject().getAsJsonArray("pools");
+        helper.assertTrue(pools != null && pools.size() == expected.size(), "Missing or extra reward pool in " + id);
+        var actual = new HashSet<Set<String>>();
+        for (var element : pools) {
+            var pool = element.getAsJsonObject();
+            var rolls = pool.get("rolls");
+            boolean once = rolls.isJsonPrimitive() ? rolls.getAsFloat() == 1
+                    : rolls.getAsJsonObject().get("min").getAsFloat() == 1 && rolls.getAsJsonObject().get("max").getAsFloat() == 1;
+            helper.assertTrue(once && !pool.has("conditions") && pool.get("bonus_rolls").getAsFloat() == 0,
+                    "Expected one unconditional roll per pool in " + id);
+            var choices = new HashSet<String>();
+            int weight = -1;
+            for (var choice : pool.getAsJsonArray("entries")) {
+                var entry = choice.getAsJsonObject();
+                var name = ResourceLocation.parse(entry.get("name").getAsString());
+                String type = name.getPath().startsWith("chests/") ? "minecraft:loot_table" : "minecraft:item";
+                helper.assertTrue(name.getNamespace().equals(ZeldaSwordSkills_Remastered.MOD_ID)
+                                && type.equals(entry.get("type").getAsString()) && !entry.has("conditions")
+                                && !entry.has("quality") && choices.add(name.getPath()),
+                        "Unexpected or duplicate choice in " + id + ": " + entry);
+                int current = GsonHelper.getAsInt(entry, "weight", 1);
+                helper.assertTrue(current > 0 && (weight == -1 || weight == current), "Unequal or zero weights in " + id);
+                weight = current;
+            }
+            actual.add(choices);
+        }
+        helper.assertTrue(actual.equals(expected), "Wrong rewards in " + id + ": " + actual + " expected " + expected);
     }
 
     private static void checkSpecialRewards(GameTestHelper helper, LootTable table, LootParams params, DungeonType type) {
         int samples = switch (type) {
             case FOREST, END -> 5_000;
             case ICE -> 1_000; // Detect the previous 1% harp drop.
-            default -> 200;
+            default -> 500;
         };
+        var missing = new HashSet<>(Set.of(themedItems(type)));
         int harps = 0, rods = 0, masks = 0;
         for (long seed = 1; seed <= samples; seed++) {
             for (ItemStack stack : table.getRandomItems(params, seed)) {
+                var item = BuiltInRegistries.ITEM.getKey(stack.getItem());
+                if (item.getNamespace().equals(ZeldaSwordSkills_Remastered.MOD_ID)) missing.remove(item.getPath());
                 if (stack.is(ZSSRegistries.GODDESS_HARP.get())) harps += stack.getCount();
                 if (stack.is(ZSSRegistries.getItem("tornado_rod"))) rods += stack.getCount();
                 if (stack.is(ZSSRegistries.getItem("hawkeye_mask"))) masks += stack.getCount();
             }
         }
+        helper.assertTrue(missing.isEmpty(), "Missing themed rewards in " + type + " chests: " + missing);
         // The special rewards should each appear in about 4% of their own temple's chests.
         helper.assertTrue(type == DungeonType.END ? harps >= 150 && harps <= 250 : harps == 0,
                 "Unexpected Goddess Harp rate in " + type + ": " + harps + "/" + samples);
@@ -166,10 +220,31 @@ public final class DungeonLootGameTests {
         chest.clearContent();level.setBlockAndUpdate(pos,Blocks.AIR.defaultBlockState());helper.succeed();
     }
 
-    @GameTest(template="zssgametests.empty",templateNamespace="minecraft",batch="zssLoot")
+    @GameTest(template="zssgametests.empty",templateNamespace="minecraft",batch="zssConfigQuest")
     public static void vanillaChestsReceiveDataDrivenZssLoot(GameTestHelper helper) {
         var level=helper.getLevel();
         var params=new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN,Vec3.ZERO).create(LootContextParamSets.CHEST);
+        var library = level.getServer().getLootData().getLootTable(BuiltInLootTables.STRONGHOLD_LIBRARY);
+        var enabled = ZSSConfig.SERVER.generateZssLoot;
+        boolean previous = enabled.get();
+        helper.assertTrue(previous, "A fresh server should enable vanilla chest additions by default");
+        try {
+            checkInjectedLoot(helper, params, library);
+            enabled.set(false);
+            for (long seed = 1; seed <= 100; seed++) {
+                var loot = library.getRandomItems(params, seed);
+                helper.assertTrue(!loot.isEmpty() && loot.stream().noneMatch(stack -> BuiltInRegistries.ITEM
+                                .getKey(stack.getItem()).getNamespace().equals(ZeldaSwordSkills_Remastered.MOD_ID)),
+                        "Disabling injected loot must leave only vanilla library loot at seed " + seed + ": " + loot);
+            }
+        } finally {
+            enabled.set(previous);
+        }
+        helper.succeed();
+    }
+
+    private static void checkInjectedLoot(GameTestHelper helper, LootParams params, LootTable library) {
+        var level = helper.getLevel();
         boolean bomb=false,bag=false,heartPiece=false;
         LootTable mineshaft=level.getServer().getLootData().getLootTable(BuiltInLootTables.ABANDONED_MINESHAFT);
         for(long seed=1;seed<=10000;seed++) for(ItemStack stack:mineshaft.getRandomItems(params,seed)) {
@@ -180,11 +255,14 @@ public final class DungeonLootGameTests {
         }
         helper.assertTrue(bomb&&bag&&heartPiece,"Mineshaft did not expose all configured ZSS loot branches");
 
-        boolean book=false;
-        LootTable library=level.getServer().getLootData().getLootTable(BuiltInLootTables.STRONGHOLD_LIBRARY);
-        for(long seed=1;seed<=100&&!book;seed++) book=library.getRandomItems(params,seed).stream()
-                .anyMatch(stack->stack.is(ZSSRegistries.getItem("book_of_mudora")));
-        helper.assertTrue(book,"Stronghold library did not receive the Book of Mudora injection");
+        boolean book = false, smallKey = false;
+        for (long seed = 1; seed <= 100; seed++) {
+            for (var stack : library.getRandomItems(params, seed)) {
+                book |= stack.is(ZSSRegistries.getItem("book_of_mudora"));
+                smallKey |= stack.is(ZSSRegistries.getItem("small_key"));
+            }
+        }
+        helper.assertTrue(book && smallKey, "Library chest lost its book or separate Small Key injection");
 
         boolean bonusBomb=false;
         LootTable bonus=level.getServer().getLootData().getLootTable(BuiltInLootTables.SPAWN_BONUS_CHEST);
@@ -196,6 +274,43 @@ public final class DungeonLootGameTests {
                     "Bonus chest received an unintended ZSS item");
         }
         helper.assertTrue(bonusBomb,"Bonus chest did not receive standard bombs");
+    }
+
+    @GameTest(template="zssgametests.empty",templateNamespace="minecraft",batch="zssLoot")
+    public static void vanillaAdventureChestsRollOnlySmallKeys(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.ZERO)
+                .create(LootContextParamSets.CHEST);
+        var smallKey = ZSSRegistries.getItem("small_key");
+        var dungeonKey = ZSSRegistries.getItem("dungeon_key");
+        var rates = java.util.Map.of(
+                BuiltInLootTables.ABANDONED_MINESHAFT, .31,
+                BuiltInLootTables.SIMPLE_DUNGEON, .24,
+                BuiltInLootTables.STRONGHOLD_LIBRARY, .24,
+                BuiltInLootTables.STRONGHOLD_CORRIDOR, .05,
+                BuiltInLootTables.BASTION_OTHER, .12,
+                BuiltInLootTables.VILLAGE_WEAPONSMITH, 0.0,
+                BuiltInLootTables.JUNGLE_TEMPLE_DISPENSER, 0.0);
+        for (var entry : rates.entrySet()) {
+            var id = entry.getKey();
+            var seeds = net.minecraft.util.RandomSource.create(0x54A11L);
+            var table = level.getServer().getLootData().getLootTable(id);
+            double chance = entry.getValue();
+            int samples = chance == 0 ? 200 : 2000;
+            int hits = 0;
+            for (int i = 0; i < samples; i++) {
+                int keys = 0;
+                for (ItemStack stack : table.getRandomItems(params, seeds.nextLong())) {
+                    if (stack.is(smallKey)) keys += stack.getCount();
+                    helper.assertTrue(!stack.is(dungeonKey), "Dungeon Key leaked into " + id);
+                }
+                helper.assertTrue(keys <= 1, "Multiple Small Keys in one " + id + " chest");
+                hits += keys;
+            }
+            double tolerance = 5 * Math.sqrt(samples * chance * (1 - chance));
+            helper.assertTrue(Math.abs(hits - samples * chance) <= tolerance,
+                    "Unexpected Small Key rate in " + id + ": " + hits + "/" + samples);
+        }
         helper.succeed();
     }
 
@@ -276,49 +391,49 @@ public final class DungeonLootGameTests {
                 ZSSRegistries.getItem("master_ore"),
                 ZSSRegistries.getItem("multi_hook_upgrade"),
                 ZSSRegistries.getItem("skeleton_key"));
+        Set<String> overworldKeys = Set.of(DungeonType.WATER.id().toString(), DungeonType.DESERT.id().toString(),
+                DungeonType.ICE.id().toString());
         for (var tableId : java.util.List.of(
                 DungeonLootTables.FAIRY_POOL,
                 DungeonLootTables.puzzleChamber("bomb_chamber"),
                 DungeonLootTables.puzzleChamber("time_corridor"),
                 DungeonLootTables.puzzleChamber("strength_trial"))) {
             LootTable table = lootData.getLootTable(tableId);
+            var seen = new HashSet<String>();
             for (long seed = 1; seed <= 500; seed++) {
                 for (ItemStack stack : table.getRandomItems(params, seed)) {
                     for (var forbidden : overworldForbidden) {
                         helper.assertTrue(!stack.is(forbidden),
                                 "Late/Nether item " + forbidden + " leaked into Overworld table " + tableId);
                     }
-                    if (stack.is(ZSSRegistries.getItem("big_key"))) {
-                        String dungeon = stack.getOrCreateTag().getString("dungeon");
-                        helper.assertTrue(
-                                dungeon.equals(DungeonType.WATER.id().toString())
-                                        || dungeon.equals(DungeonType.DESERT.id().toString())
-                                        || dungeon.equals(DungeonType.ICE.id().toString()),
-                                "Overworld Fairy Pool dropped non-pendant Big Key: " + dungeon);
-                    }
+                    if (stack.is(ZSSRegistries.getItem("big_key"))) seen.add(stack.getOrCreateTag().getString("dungeon"));
                 }
             }
+            helper.assertTrue(tableId.equals(DungeonLootTables.FAIRY_POOL) ? seen.equals(overworldKeys) : overworldKeys.containsAll(seen),
+                    "Wrong obtainable temple keys in " + tableId + ": " + seen);
         }
 
         // Nether Fairy Root big keys stay in Earth/Fire/End and never drop Forest Big Key or Overworld Silver/Skull gear
         LootTable fairyRoot = lootData.getLootTable(DungeonLootTables.FAIRY_ROOT);
-        for (long seed = 1; seed <= 500; seed++) {
-            for (ItemStack stack : fairyRoot.getRandomItems(params, seed)) {
+        var rootKeys = new HashSet<String>();
+        var seeds = net.minecraft.util.RandomSource.create(0xFA17L);
+        boolean nether = false, lava = false;
+        for (int i = 0; i < 1000; i++) {
+            for (ItemStack stack : fairyRoot.getRandomItems(params, seeds.nextLong())) {
+                // Fire bombs occur in both branches. Only the non-lava branch includes land equipment.
+                nether |= stack.is(ZSSRegistries.getItem("kokiri_sword"));
+                lava |= stack.is(ZSSRegistries.getItem("goron_tunic_boots"));
                 helper.assertTrue(!stack.is(ZSSRegistries.getItem("silver_gauntlets"))
                                 && !stack.is(ZSSRegistries.getItem("skull_hammer")),
                         "Nether Fairy Root dropped Overworld-tier gauntlets/hammer");
                 helper.assertTrue(!stack.is(ZSSRegistries.getItem("megaton_hammer")),
                         "Fairy Root dropped the Magma Vault's Megaton Hammer");
-                if (stack.is(ZSSRegistries.getItem("big_key"))) {
-                    String dungeon = stack.getOrCreateTag().getString("dungeon");
-                    helper.assertTrue(
-                            dungeon.equals(DungeonType.EARTH.id().toString())
-                                    || dungeon.equals(DungeonType.FIRE.id().toString())
-                                    || dungeon.equals(DungeonType.END.id().toString()),
-                            "Nether Fairy Root dropped unexpected Big Key: " + dungeon);
-                }
+                if (stack.is(ZSSRegistries.getItem("big_key"))) rootKeys.add(stack.getOrCreateTag().getString("dungeon"));
             }
         }
+        helper.assertTrue(rootKeys.equals(Set.of(DungeonType.EARTH.id().toString(), DungeonType.FIRE.id().toString(),
+                DungeonType.END.id().toString())), "Wrong obtainable temple keys in Fairy Root: " + rootKeys);
+        helper.assertTrue(nether && lava, "Fairy Root lost a Nether or lava reward branch");
 
         // 7: Grapple Sanctum must not drop pre-upgraded Magic Whip
         LootTable grapple = lootData.getLootTable(DungeonLootTables.puzzleChamber("grapple_sanctum"));
@@ -346,13 +461,14 @@ public final class DungeonLootGameTests {
                     "Puzzle Bonus Cache leaked Nether Fire Bombs");
         }
 
-        // 10: Small Keys are strictly earned via dungeon puzzle events, never random chest loot tables
+        // 10: Mod reward chests never roll either key. Puzzle keys are placed by the rooms themselves.
         for (var tableId : allAuditedTables) {
             LootTable table = lootData.getLootTable(tableId);
             for (long seed = 1; seed <= 300; seed++) {
                 helper.assertTrue(table.getRandomItems(params, seed).stream()
-                                .noneMatch(stack -> stack.is(ZSSRegistries.getItem("small_key"))),
-                        "Small Key leaked into chest loot table " + tableId);
+                                .noneMatch(stack -> stack.is(ZSSRegistries.getItem("small_key"))
+                                        || stack.is(ZSSRegistries.getItem("dungeon_key"))),
+                        "Small Key or Dungeon Key leaked into chest loot table " + tableId);
             }
         }
         helper.succeed();
@@ -362,7 +478,7 @@ public final class DungeonLootGameTests {
         return switch(type) {
             case DESERT -> new String[]{"boomerang","hover_boots","hookshot_extender","gibdo_mask","fire_rod"};
             case EARTH -> new String[]{"pegasus_boots","wooden_hammer","blast_mask","claw_upgrade","broken_sword"};
-            case FIRE -> new String[]{"skeleton_key","hero_bow","multi_hook_upgrade","majora_mask","goron_tunic_chestplate"};
+            case FIRE -> new String[]{"hero_bow","multi_hook_upgrade","majora_mask","goron_tunic_chestplate"};
             case FOREST -> new String[]{"deku_leaf","hero_bow","hookshot","hawkeye_mask","whip","tornado_rod"};
             case ICE -> new String[]{"boomerang","hover_boots","silver_gauntlets","giants_mask","ice_rod"};
             case WATER -> new String[]{"heavy_boots","stone_mask","slingshot","zora_tunic_chestplate"};

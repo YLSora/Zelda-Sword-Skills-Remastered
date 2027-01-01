@@ -19,6 +19,7 @@ import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import zeldaswordskills_remastered.worldgen.DungeonController;
@@ -128,14 +129,13 @@ public class LegacyCreature extends PathfinderMob implements zeldaswordskills_re
     }
 
     @Override
-    protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
-        super.dropCustomDeathLoot(source, looting, recentlyHit);
-        if (isBoss()) grantBossReward();
-    }
-
-    private void grantBossReward() {
-        if (bossRewardGranted || !(level() instanceof ServerLevel)) return;
+    protected void dropAllDeathLoot(DamageSource source) {
+        super.dropAllDeathLoot(source);
+        if (!isBoss() || bossRewardGranted || !(level() instanceof ServerLevel)) return;
         bossRewardGranted = true;
+        // Vanilla skips both the loot table and dropCustomDeathLoot when doMobLoot is off.
+        if (shouldDropLoot() && !level().getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT))
+            dropFromLootTable(source, lastHurtByPlayerTime > 0);
         if (DungeonController.completeBoss(this)) spawnAtLocation(LegacyCreatureDrops.bonusHeartOrb());
     }
 

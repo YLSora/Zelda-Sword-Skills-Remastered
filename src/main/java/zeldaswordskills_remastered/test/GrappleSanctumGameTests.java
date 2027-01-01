@@ -93,7 +93,7 @@ public final class GrappleSanctumGameTests {
             h.assertTrue(player.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) < 4.5 && level.isEmptyBlock(pos.above())
                     && level.getBlockEntity(pos) instanceof ChestBlockEntity, "Key chest out of reach at " + pos);
             var key = ((ChestBlockEntity) level.getBlockEntity(pos)).removeItem(13, 1);
-            h.assertTrue(key.is(ZSSRegistries.getItem("small_key")) && player.getInventory().add(key), "No key at " + pos);
+            h.assertTrue(key.is(ZSSRegistries.getItem("dungeon_key")) && player.getInventory().add(key), "No key at " + pos);
         }
 
         void unlock(int x, int y, int z) {
@@ -106,7 +106,7 @@ public final class GrappleSanctumGameTests {
             player.move(MoverType.SELF, stride);
             h.assertTrue(player.position().distanceTo(approach.add(stride)) > .2, "Passed a locked door " + door);
             player.move(MoverType.SELF, approach.subtract(player.position()));
-            var key = new ItemStack(ZSSRegistries.getItem("small_key"));
+            var key = new ItemStack(ZSSRegistries.getItem("dungeon_key"));
             int slot = player.getInventory().findSlotMatchingItem(key);
             h.assertTrue(slot >= 0 && player.getInventory().countItem(key.getItem()) == 1, "Wrong key count at " + door);
             player.setItemInHand(InteractionHand.MAIN_HAND, player.getInventory().removeItem(slot, 1));
@@ -147,7 +147,7 @@ public final class GrappleSanctumGameTests {
         }
 
         void lift(int y, int z) {
-            h.assertTrue(!player.getInventory().contains(new ItemStack(ZSSRegistries.getItem("small_key"))),
+            h.assertTrue(!player.getInventory().contains(new ItemStack(ZSSRegistries.getItem("dungeon_key"))),
                     "A key carried over to the next floor");
             relay(46, y, z + 8);
             r.walk(46, y + 1, z + 13);

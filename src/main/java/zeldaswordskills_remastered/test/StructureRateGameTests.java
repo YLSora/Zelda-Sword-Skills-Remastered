@@ -63,7 +63,7 @@ public final class StructureRateGameTests {
             poolRate.set(oldPool);
             bombRate.set(oldBomb);
         }
-        // Fire temples use a 12.5% frequency gate. Extra positions should roll independently.
+        // Fire shares the base grid with every temple but has its own configurable multiplier.
         var fireRate = ZSSConfig.SERVER.structureMultipliers.get(StructureRate.FIRE_DUNGEON);
         var previous = fireRate.get();
         try {
@@ -74,14 +74,10 @@ public final class StructureRateGameTests {
                     level.getChunkSource().randomState(), 42137L, crimson, sets.asLookup());
             var fire = structure(level, StructureRate.FIRE_DUNGEON.id());
             var spread = (RandomSpreadStructurePlacement) sets.getOrThrow(
-                    ResourceKey.create(Registries.STRUCTURE_SET, id("nether_boss_dungeons"))).placement();
+                    ResourceKey.create(Registries.STRUCTURE_SET, id("boss_dungeons"))).placement();
             var original = candidates(state, List.of(spread));
-            var boosted = candidates(state, state.getPlacementsForStructure(fire));
-            helper.assertTrue(boosted.containsAll(original) && boosted.size() > 700 && boosted.size() < 1020,
-                    "Expected roughly 3 × 48 × 48 × 12.5% fire temple candidates, got " + boosted.size());
-            helper.assertTrue(boosted.stream().anyMatch(pos -> !original.contains(
-                    spread.getPotentialStructureChunk(state.getLevelSeed(), pos.x, pos.z))),
-                    "Boosted fire temples must be able to appear outside the original successful regions");
+            helper.assertTrue(original.size() == 48 * 48, "Expected one temple candidate per region");
+            checkRate(helper, state, fire, original, 3.0);
         } finally {
             fireRate.set(previous);
         }

@@ -201,7 +201,7 @@ final class GrappleRun {
 
     void collect(int x, int y, int z) {
         BlockPos target = at(x, y, z);
-        var key = ZSSRegistries.getItem("small_key");
+        var key = ZSSRegistries.getItem("dungeon_key");
         var drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(target), it -> it.getItem().is(key));
         h.assertTrue(drops.size() == 1, "Expected one key " + route(target) + ", found " + drops.size());
         ItemEntity drop = drops.get(0);

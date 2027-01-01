@@ -18,11 +18,6 @@
             }
           ],
           "name": "zeldaswordskills_remastered:silver_gauntlets"
-        },
-        {
-          "type": "minecraft:loot_table",
-          "name": "zeldaswordskills_remastered:chests/pools/boss",
-          "weight": 3
         }
       ],
       "rolls": {

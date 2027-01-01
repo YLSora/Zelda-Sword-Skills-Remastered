@@ -20,15 +20,22 @@ public final class HawkeyeFovHandler {
 
     public static float computeFovModifier(float currentFov, ItemStack useItem, int ticksUsing, boolean wearingHawkeye) {
         if (useItem == null || !(useItem.getItem() instanceof BowItem)) return currentFov;
-        return computeFovModifier(currentFov, useItem.is(Items.BOW),
-                useItem.getItem() instanceof ZeldaCombatItems.HeroBow, ticksUsing, wearingHawkeye);
+        boolean heroBow = useItem.getItem() instanceof ZeldaCombatItems.HeroBow;
+        float draw = heroBow ? ZeldaCombatItems.HeroBow.drawProgress(useItem, ticksUsing)
+                : (float) ticksUsing / BowItem.MAX_DRAW_DURATION;
+        return applyZoom(currentFov, useItem.is(Items.BOW), heroBow, draw, wearingHawkeye);
     }
 
     public static float computeFovModifier(float currentFov, boolean vanillaBow, boolean heroBow,
                                            int ticksUsing, boolean wearingHawkeye) {
+        return applyZoom(currentFov, vanillaBow, heroBow, (float) ticksUsing / BowItem.MAX_DRAW_DURATION, wearingHawkeye);
+    }
+
+    private static float applyZoom(float currentFov, boolean vanillaBow, boolean heroBow,
+                                   float draw, boolean wearingHawkeye) {
         if (!wearingHawkeye && !heroBow) return currentFov;
 
-        float charge = Mth.clamp((float) ticksUsing / 20.0F, 0.0F, 1.0F);
+        float charge = Mth.clamp(draw, 0.0F, 1.0F);
         charge *= charge;
 
         float baseFov;

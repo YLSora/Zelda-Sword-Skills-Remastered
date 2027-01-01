@@ -61,18 +61,10 @@ public final class WaterEncounter {
     }
 
     public static void tick(ServerLevel level, DungeonCore core) {
-        if (level.getDifficulty() == Difficulty.PEACEFUL) core.cancelWaterBattle();
+        if (level.getDifficulty() == Difficulty.PEACEFUL) core.cancelBattle();
         if (!roomLoaded(level, core)) return;
-        if (core.waterCancelling()) {
-            for (var uuid : core.bossUuids()) {
-                Entity entity = level.getEntity(uuid);
-                if (entity != null) { entity.discard(); core.removeBoss(uuid); }
-            }
-            core.waterReinforcement().ifPresent(uuid -> {
-                Entity entity = level.getEntity(uuid);
-                if (entity != null) { entity.discard(); core.removeWaterReinforcement(uuid); }
-            });
-            if (core.bossUuids().isEmpty() && core.waterReinforcement().isEmpty()) {
+        if (core.battleCancelling()) {
+            if (DungeonController.discardParticipants(level, core, core.waterReinforcement().stream().toList(), core::removeWaterReinforcement)) {
                 restoreWater(level, core);
                 setDoor(level, core, true);
                 core.resetWaterBattle();
@@ -164,7 +156,7 @@ public final class WaterEncounter {
         if (pos == null || !(level.getBlockEntity(pos) instanceof DungeonCore core)
                 || core.dungeonType().orElse(null) != DungeonType.WATER
                 || !core.bossUuids().contains(entity.getUUID()) && !core.waterReinforcement().filter(entity.getUUID()::equals).isPresent()) return;
-        if (peaceful) core.cancelWaterBattle();
+        if (peaceful) core.cancelBattle();
         core.removeBoss(entity.getUUID());
         core.removeWaterReinforcement(entity.getUUID());
     }

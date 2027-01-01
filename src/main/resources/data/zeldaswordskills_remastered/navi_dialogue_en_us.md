@@ -431,10 +431,10 @@ Format:
 - A glowing arc—neat for stuns and distant loot.
 
 ## zeldaswordskills_remastered:fairy.bow | Fairy Bow
-- Hero's Bow tier two—elemental arrows unlocked.
+- Your level two Hero's Bow draws faster!
 
-## zeldaswordskills_remastered:fairy.bow_max | Fairy Bow Max
-- Your bow now bears Light Arrows—save them for bosses.
+## zeldaswordskills_remastered:fairy.bow_max | Swift Draw
+- Your level three Hero's Bow reaches full draw in just fourteen ticks!
 
 <!-- === Advancements: ZSSRe: Hammers, Masks & Orca === -->
 
@@ -498,19 +498,19 @@ Format:
 - Three pendants united—destiny begins to turn...
 
 ## zeldaswordskills_remastered:sword.master | Sword Master
-- The Master Sword finally answers your hand!
+- Show the Master Sword to Zelda for the Ocarina of Time!
 
 ## zeldaswordskills_remastered:sword.tempered | Sword Tempered
-- Master Ore offered—a sharper tempering begins.
+- The smith can now temper your Master Sword with two pieces of Master Ore!
 
 ## zeldaswordskills_remastered:sword.evil | Sword Evil
-- Three hundred felled—the sword's spirit stirs...
+- Three hundred foes down! Bring the blade to a fairy for the Golden Sword.
 
 ## zeldaswordskills_remastered:sword.golden | Sword Golden
-- The Golden Sword gleams—shadows recoil!
+- Defeat each temple boss, then use the Golden Sword to absorb its flame!
 
 ## zeldaswordskills_remastered:sword.flame | Sword Flame
-- Sacred flame merges into steel, humming softly...
+- Once the Golden Sword holds all three flames, return it to the pedestal!
 
 ## zeldaswordskills_remastered:sword.true | Sword True
 - The True Master Sword blazes—Hail the true Hero!
@@ -653,7 +653,7 @@ Format:
 - Whips snatch enemy loot and flick distant levers!
 - Boomerangs stun foes and scoop up faraway drops.
 - Wooden pegs yield to wood; rusted ones take heft.
-- Silver or Golden Gauntlets let you lift heavy stone bare-handed!
+- You'll need the Golden Gauntlets to lift heavy blocks!
 - Unarmored Darknuts fight much faster—stay sharp!
 - Save Knight's Crests—Master Orca rewards them well.
 - Wear the Mask of Truth near Gossip Stones to hear whispers...
@@ -661,15 +661,15 @@ Format:
 - Early on, slingshots fire plain seeds to save arrows.
 - Scattershot and Supershot sweep crowds up close.
 - Freeze with ice or scorch with fire—match your arrows.
-- A maxed Hero's Bow fires armor-piercing Light Arrows.
+- Even a level one Hero's Bow can fire Light Arrows for ten magic each!
 - Zora Armor and Heavy Boots make sunken temples effortless.
 - Goron gear and fire resistance tame blazing trials.
 - Biggoron expects ten bonus hearts before helping you.
 - Brittle as the Giant's Knife is, it opens Biggoron's path.
 - Never misplace an item in Biggoron's trade chain!
-- Master Ore unlocks tempering for a battle-honed blade.
-- After three hundred kills, bring your Tempered Sword to a fairy?
-- Three Sacred Flames awaken the Master Sword's true form...
+- Sneak and right-click a smith with Master Ore to unlock tempering!
+- Defeat three hundred monsters with the Tempered Sword to earn its upgrade!
+- The Earth, Fire, and End Temples each hold a Sacred Flame.
 - Hyrule jars often spill rupees or hearts when smashed!
 - Water Bombs blast underwater where normal fuses fizzle.
 - Hookshots bridge chasms and pull lighter foes close.
@@ -751,10 +751,10 @@ Format:
 - Try whipping a Darknut—you might snag a crest!
 - Bring collected Knight's Crests to Master Orca.
 - Help the Mask Salesman out—every mask hides a perk.
-- Deliver three pendants to Zelda to draw near the sacred blade.
+- Give Zelda the pendants in order of Wisdom, Courage, and Power!
 - Visit a fairy pool to upgrade your bow or boomerang.
 - Learn every glowing inscription you cross along the way.
-- Hold tightly to any Master Ore you uncover underground.
+- Look for Master Ore in the chest inside a Fairy Root!
 - Fill a second row of hearts and visit Biggoron.
 - Ever thought of pairing with an axolotl or trident?
 - Link a compass to a lodestone so you never lose bearing.
@@ -766,10 +766,10 @@ Format:
 - Slip past the End gateway—End Ships hold wings.
 - Three wither skulls summon the Wither for a Nether Star!
 - A four-tier beacon blesses home with crisp Haste.
-- With three temples cleared, Forest, Earth, and Fire wait.
+- You can challenge the Water, Desert, and Ice Temples in any order!
 - The End Temple is the final gate—prepare calmly...
-- Seek all three Sacred Flames to awaken the Master Sword!
-- Once your Tempered Sword sees three hundred battles, find a fairy?
+- Once you draw the Master Sword, you can temper it and awaken its power!
+- After three hundred monster kills, take the Tempered Sword to a fairy pool!
 - Bring True Master Sword and Hylian Shield to a fairy.
 - Silence hides danger in the Deep Dark—bring plenty of wool...
 - Pack a brush for ocean ruins and desert wells!

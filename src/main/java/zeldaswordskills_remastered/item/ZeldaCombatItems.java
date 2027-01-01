@@ -20,7 +20,9 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions;
 import zeldaswordskills_remastered.entity.projectile.HomingArrow;
 import zeldaswordskills_remastered.entity.projectile.ZeldaArrow;
+import zeldaswordskills_remastered.progression.AcquisitionService;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
+import java.util.function.Predicate;
 
 public final class ZeldaCombatItems {
     private ZeldaCombatItems() {}
@@ -38,9 +40,9 @@ public final class ZeldaCombatItems {
             super.appendHoverText(stack, level, tooltip, flag);
             if (stack.is(ZSSRegistries.TEMPERED_SWORD.get())) {
                 int kills = stack.hasTag() ? stack.getTag().getInt("zss_kills") : 0;
+                int required = AcquisitionService.GOLDEN_SWORD_REQUIRED_KILLS;
                 tooltip.add(net.minecraft.network.chat.Component.translatable(
-                        "tooltip.zeldaswordskills_remastered.tempered_sword_kills", kills,
-                        zeldaswordskills_remastered.progression.AcquisitionService.GOLDEN_SWORD_REQUIRED_KILLS));
+                        "tooltip.zeldaswordskills_remastered.tempered_sword_kills", Math.min(kills, required), required));
             }
         }
         @Override public boolean canBeDepleted() { return !masterSword && super.canBeDepleted(); }
@@ -107,27 +109,37 @@ public final class ZeldaCombatItems {
     }
 
     public static final class HeroBow extends BowItem {
+        private static final Predicate<ItemStack> AMMO = ARROW_ONLY.or(stack -> stack.getItem() instanceof ElementArrow);
+
         public HeroBow(Properties properties) { super(properties.durability(512)); }
         @Override public boolean isEnchantable(ItemStack stack) { return true; }
         public static int upgradeLevel(ItemStack stack) {
             return stack.hasTag() ? net.minecraft.util.Mth.clamp(stack.getTag().getInt("fairy_level"), 1, 3) : 1;
         }
 
+        public static int fullDrawTicks(ItemStack stack) {
+            return MAX_DRAW_DURATION - 3 * (upgradeLevel(stack) - 1);
+        }
+
+        public static float drawProgress(ItemStack stack, int ticks) {
+            return net.minecraft.util.Mth.clamp((float) ticks / fullDrawTicks(stack), 0.0F, 1.0F);
+        }
+
         @Override public void appendHoverText(ItemStack stack, Level level, java.util.List<net.minecraft.network.chat.Component> tooltip, TooltipFlag flag) {
             super.appendHoverText(stack, level, tooltip, flag);
-            tooltip.add(net.minecraft.network.chat.Component.translatable("tooltip.zeldaswordskills_remastered.hero_bow_level", upgradeLevel(stack)));
+            tooltip.add(net.minecraft.network.chat.Component.translatable("tooltip.zeldaswordskills_remastered.hero_bow_level",
+                    upgradeLevel(stack), fullDrawTicks(stack)));
         }
 
         @Override public void releaseUsing(ItemStack stack, Level level, LivingEntity living, int remaining) {
-            if (living instanceof Player player && player.getProjectile(stack).getItem() instanceof ElementArrow arrow) {
-                int required = switch (arrow.kind()) { case LIGHT -> 3; case FIRE, ICE -> 2; default -> 1; };
-                if (upgradeLevel(stack) < required) {
-                    if (!level.isClientSide) player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                            "message.zeldaswordskills_remastered.hero_bow_upgrade_required", required), true);
-                    return;
-                }
-            }
-            super.releaseUsing(stack, level, living, remaining);
+            // Vanilla and ArrowLooseEvent both use a 20-tick charge for velocity, critical hits and ammo checks.
+            int duration = getUseDuration(stack);
+            int charge = Math.round(drawProgress(stack, duration - remaining) * MAX_DRAW_DURATION);
+            super.releaseUsing(stack, level, living, duration - charge);
+        }
+
+        @Override public Predicate<ItemStack> getAllSupportedProjectiles() {
+            return AMMO;
         }
 
         @Override public AbstractArrow customArrow(AbstractArrow arrow) {

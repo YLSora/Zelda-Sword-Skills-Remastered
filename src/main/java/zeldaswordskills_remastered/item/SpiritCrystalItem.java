@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -19,6 +20,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.phys.AABB;
 import zeldaswordskills_remastered.block.interaction.ZSSBlockInteractions;
+import zeldaswordskills_remastered.capability.ZSSCapabilities;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 
 public final class SpiritCrystalItem extends Item implements ZSSBlockInteractions.SacredFlameReceiver {
@@ -36,20 +38,22 @@ public final class SpiritCrystalItem extends Item implements ZSSBlockInteraction
         ItemStack stack = player.getItemInHand(hand);
         if (!(player instanceof ServerPlayer serverPlayer) || kind == Kind.EMPTY)
             return kind == Kind.EMPTY ? InteractionResultHolder.pass(stack) : InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        if (player.getCooldowns().isOnCooldown(this)) return InteractionResultHolder.fail(stack);
         if (kind == Kind.FARORE && player.isShiftKeyDown()) {
             CompoundTag tag = stack.getOrCreateTag();
             tag.putString(RECALL_DIMENSION, level.dimension().location().toString());
             tag.putLong(RECALL_POSITION, player.blockPosition().asLong());
             return InteractionResultHolder.consume(stack);
         }
+        if (!hasMagic(serverPlayer)) return InteractionResultHolder.fail(stack);
         if (kind == Kind.FARORE) {
             if (!hasRecall(stack)) return InteractionResultHolder.fail(stack);
             player.startUsingItem(hand);
             return InteractionResultHolder.consume(stack);
         }
         if (kind == Kind.DIN) useDin(serverPlayer);
-        else useNayru(serverPlayer);
-        stack.hurtAndBreak(1, player, entity -> entity.broadcastBreakEvent(hand));
+        else if (!useNayru(serverPlayer)) return InteractionResultHolder.fail(stack);
+        finishCast(stack, serverPlayer, hand);
         return InteractionResultHolder.consume(stack);
     }
 
@@ -60,11 +64,22 @@ public final class SpiritCrystalItem extends Item implements ZSSBlockInteraction
         ServerLevel destination = player.server.getLevel(ResourceKey.create(Registries.DIMENSION, dimension));
         if (destination == null) return stack;
         BlockPos pos = BlockPos.of(stack.getTag().getLong(RECALL_POSITION));
-        if (!safe(destination, pos)) return stack;
+        if (!safe(destination, pos) || !hasMagic(player)) return stack;
+        var start = player.position();
         player.teleportTo(destination, pos.getX() + 0.5D, pos.getY() + 0.1D, pos.getZ() + 0.5D, player.getYRot(), player.getXRot());
-        player.getCooldowns().addCooldown(this, 40);
-        stack.hurtAndBreak(1, player, entity -> entity.broadcastBreakEvent(player.getUsedItemHand()));
+        if (player.blockPosition().equals(pos) && !player.position().equals(start))
+            finishCast(stack, player, player.getUsedItemHand());
         return stack;
+    }
+
+    private boolean hasMagic(ServerPlayer player) {
+        return ZSSCapabilities.get(player).map(data -> data.currentMagic() >= kind.magicCost).orElse(false);
+    }
+
+    private void finishCast(ItemStack stack, ServerPlayer player, InteractionHand hand) {
+        if (!StageNineToolItem.consumeMagic(player, kind.magicCost)) return;
+        player.getCooldowns().addCooldown(this, kind.cooldownTicks);
+        stack.hurtAndBreak(kind.durabilityCost, player, entity -> entity.broadcastBreakEvent(hand));
     }
 
     private void useDin(ServerPlayer player) {
@@ -78,13 +93,20 @@ public final class SpiritCrystalItem extends Item implements ZSSBlockInteraction
                     && BaseFireBlock.canBePlacedAt(level, fire, net.minecraft.core.Direction.UP))
                 level.setBlockAndUpdate(fire, BaseFireBlock.getState(level, fire));
         });
-        player.getCooldowns().addCooldown(this, 60);
     }
 
-    private void useNayru(ServerPlayer player) {
-        player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 300, 2));
-        player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 300, 1));
-        player.getCooldowns().addCooldown(this, 40);
+    private boolean useNayru(ServerPlayer player) {
+        boolean resistance = applyBlessing(player, MobEffects.DAMAGE_RESISTANCE, 15 * 20);
+        boolean absorption = applyBlessing(player, MobEffects.ABSORPTION, 30 * 20);
+        return resistance || absorption;
+    }
+
+    private static boolean applyBlessing(ServerPlayer player, MobEffect effect, int ticks) {
+        // Do not queue a hidden level V effect behind a stronger one.
+        MobEffectInstance active = player.getEffect(effect);
+        if (active != null && (active.getAmplifier() > 4
+                || active.getAmplifier() == 4 && !active.endsWithin(ticks - 1))) return false;
+        return player.addEffect(new MobEffectInstance(effect, ticks, 4));
     }
 
     private static boolean hasRecall(ItemStack stack) {
@@ -107,8 +129,21 @@ public final class SpiritCrystalItem extends Item implements ZSSBlockInteraction
     }
 
     public enum Kind {
-        EMPTY("empty_spirit_crystal"), DIN("din_crystal"), FARORE("farore_crystal"), NAYRU("nayru_crystal");
+        EMPTY("empty_spirit_crystal", 0, 0, 0),
+        DIN("din_crystal", 2, 10, 5 * 20),
+        FARORE("farore_crystal", 1, 5, 10 * 20),
+        NAYRU("nayru_crystal", 8, 20, 60 * 20);
+
         private final String itemId;
-        Kind(String itemId) { this.itemId = itemId; }
+        private final int durabilityCost;
+        private final int magicCost;
+        private final int cooldownTicks;
+
+        Kind(String itemId, int durabilityCost, int magicCost, int cooldownTicks) {
+            this.itemId = itemId;
+            this.durabilityCost = durabilityCost;
+            this.magicCost = magicCost;
+            this.cooldownTicks = cooldownTicks;
+        }
     }
 }

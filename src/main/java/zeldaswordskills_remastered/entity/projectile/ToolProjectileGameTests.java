@@ -424,7 +424,7 @@ public final class ToolProjectileGameTests {
     }
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
-    public static void hookCollectsItemsAtOwnerAndStopsOnRemoval(GameTestHelper helper) {
+    public static void removingHookMidPullReleasesTheEntireDrop(GameTestHelper helper) {
         FakePlayer owner = player(helper);
         owner.getInventory().clearContent();
         ItemEntity item = new ItemEntity(helper.getLevel(), owner.getX(), owner.getY(), owner.getZ() + 4.0D,
@@ -433,24 +433,18 @@ public final class ToolProjectileGameTests {
         helper.assertTrue(HookshotPull.canGrab(item), "Dropped items must be hookable");
         ToolProjectile hook = hook(helper, owner);
         hook.onHitEntity(new EntityHitResult(item));
-        for (int tick = 0; tick < 12 && !hook.isRemoved(); tick++) hook.tick();
-        helper.assertTrue(item.isRemoved() && owner.getInventory().countItem(Items.DIAMOND) == 3,
-                "Grabbed item must reach the owner, bypass its pickup delay, and be collected once");
+        hook.tick();
+        helper.assertTrue(hook.referencesHookEntity(item) && item.distanceToSqr(owner) < 16.0D
+                        && item.distanceToSqr(owner) > 1.0D,
+                "The hook must have started pulling the drop before removal");
+        var interruptedAt = item.position();
         hook.discard();
-        helper.succeed();
-    }
-
-    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
-    public static void whipCollectsDroppedItems(GameTestHelper helper) {
-        FakePlayer owner = player(helper);
-        ItemEntity item = new ItemEntity(helper.getLevel(), owner.getX(), owner.getY(), owner.getZ() + 3.0D,
-                new ItemStack(Items.GOLD_INGOT, 2));
-        ToolProjectile whip = new ToolProjectile(ZSSRegistries.WHIP.get(), helper.getLevel(), owner,
-                ToolProjectile.Mode.WHIP);
-        whip.onHitEntity(new EntityHitResult(item));
-        for (int tick = 0; tick < 12 && !whip.isRemoved(); tick++) whip.tick();
-        helper.assertTrue(item.isRemoved() && owner.getInventory().countItem(Items.GOLD_INGOT) == 2,
-                "Whip must pull dropped items to the owner and collect them");
+        helper.assertTrue(!hook.referencesHookEntity(item) && item.getDeltaMovement().lengthSqr() == 0.0D,
+                "Removing a hook must release its target immediately");
+        item.tick();
+        helper.assertTrue(item.isAlive() && item.getItem().is(Items.DIAMOND) && item.getItem().getCount() == 3
+                        && item.getZ() == interruptedAt.z && owner.getInventory().countItem(Items.DIAMOND) == 0,
+                "A removed hook kept pulling the drop, lost it or collected it");
         helper.succeed();
     }
 

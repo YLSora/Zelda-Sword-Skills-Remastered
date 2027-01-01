@@ -1028,7 +1028,7 @@ public final class PuzzleChamberCanvas {
 
     /**
      * Places an unbreakable, redstone-immune {@code dungeon_iron_door} framed tightly in unbreakable trim.
-     * Strictly requires right-clicking with a {@code small_key} to unlock.
+     * Strictly requires right-clicking with a {@code dungeon_key} to unlock.
      */
     public void placeDungeonIronDoor(int x, int y, int z, Direction facing, Palette palette) {
         Direction side = facing.getClockWise();
@@ -1065,7 +1065,7 @@ public final class PuzzleChamberCanvas {
                 .setValue(PuzzleMechanismBlocks.AncientCrest.ACTIVE, active));
     }
 
-    /** Places an unlocked chest holding strictly one {@code small_key} (mid-dungeon key progression). */
+    /** Places an unlocked chest holding strictly one {@code dungeon_key} (mid-dungeon key progression). */
     public void placeKeyChest(int x, int y, int z, Direction facing) {
         BlockPos worldPos = toWorld(x, y, z);
         if (!clip.isInside(worldPos)) return;
@@ -1073,7 +1073,7 @@ public final class PuzzleChamberCanvas {
         if (rotation != Rotation.NONE) state = state.rotate(rotation);
         level.setBlock(worldPos, state, Block.UPDATE_CLIENTS);
         if (level.getBlockEntity(worldPos) instanceof ChestBlockEntity chest) {
-            chest.setItem(13, new ItemStack(ZSSRegistries.getItem("small_key"), 1));
+            chest.setItem(13, new ItemStack(ZSSRegistries.getItem("dungeon_key"), 1));
             chest.setChanged();
         }
     }
