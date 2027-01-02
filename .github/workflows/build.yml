@@ -16,9 +16,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
-      - name: Make Gradle wrapper executable
-        run: chmod +x gradlew
+      - name: Prepare Gradle
+        id: gradle
+        run: |
+          chmod +x gradlew
+          echo "home=$HOME/.gradle" >> "$GITHUB_OUTPUT"
+          # Match setup-java's existing caches when the build scripts change.
+          echo "prefix=setup-java-${RUNNER_OS}-${RUNNER_ARCH,,}-gradle-" >> "$GITHUB_OUTPUT"
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ steps.gradle.outputs.home }}/caches
+            ${{ steps.gradle.outputs.home }}/wrapper
+          key: ${{ steps.gradle.outputs.prefix }}${{ hashFiles('**/*.gradle*', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: ${{ steps.gradle.outputs.prefix }}
       - name: Build and generate data
         run: ./gradlew clean build runData --stacktrace
       - name: Verify generated resources are committed
