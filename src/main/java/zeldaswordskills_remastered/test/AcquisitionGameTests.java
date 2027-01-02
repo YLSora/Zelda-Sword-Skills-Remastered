@@ -78,7 +78,7 @@ public final class AcquisitionGameTests {
         var level = helper.getLevel();
         level.getEntitiesOfClass(Painting.class, new AABB(origin, origin.offset(7, 5, 7)))
                 .forEach(Painting::discard);
-        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-7, -6, -7), origin.offset(13, 11, 13))) {
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-7, -6, -7), origin.offset(13, 14, 13))) {
             level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         }
         BlockPos ground = origin.offset(3, -7, -4);
@@ -89,7 +89,7 @@ public final class AcquisitionGameTests {
         player.getAbilities().instabuild = false;
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(house));
         var hit = new BlockHitResult(Vec3.atCenterOf(ground).add(0, .5D, 0), Direction.UP, ground, false);
-        BlockPos obstruction = origin.offset(3, 11, 3);
+        BlockPos obstruction = origin.offset(6, 14, 4);
         level.setBlockAndUpdate(obstruction, Blocks.STONE.defaultBlockState());
         helper.assertTrue(house.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit)) == InteractionResult.FAIL
                         && player.getMainHandItem().is(house) && level.getBlockState(ground.above()).isAir()
