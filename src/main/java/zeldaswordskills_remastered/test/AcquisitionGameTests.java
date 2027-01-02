@@ -59,9 +59,9 @@ public final class AcquisitionGameTests {
     private AcquisitionGameTests() {
     }
 
-    @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")
+    @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft")
     public static void startingHouseContainsFurnitureAndSupplies(GameTestHelper helper) {
-        BlockPos origin = helper.absolutePos(new BlockPos(1, 2, 1));
+        BlockPos origin = helper.absolutePos(new BlockPos(13, 8, 13));
         helper.startSequence().thenWaitUntil(() -> {
             // Chunk blocks can be ready before saved paintings have joined the level.
             for (int x = origin.getX() >> 4; x <= (origin.getX() + 6) >> 4; x++) {
@@ -78,15 +78,24 @@ public final class AcquisitionGameTests {
         var level = helper.getLevel();
         level.getEntitiesOfClass(Painting.class, new AABB(origin, origin.offset(7, 5, 7)))
                 .forEach(Painting::discard);
-        for (BlockPos pos : BlockPos.betweenClosed(origin, origin.offset(6, 4, 6))) {
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-7, -6, -7), origin.offset(13, 11, 13))) {
             level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         }
-        BlockPos ground = origin.offset(3, -1, 3);
+        BlockPos ground = origin.offset(3, -7, -4);
+        player.setYRot(0);
+        player.setPos(Vec3.atBottomCenterOf(ground.above().north(2)));
         level.setBlockAndUpdate(ground, Blocks.STONE.defaultBlockState());
         Item house = ZSSRegistries.getItem("links_house");
         player.getAbilities().instabuild = false;
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(house));
         var hit = new BlockHitResult(Vec3.atCenterOf(ground).add(0, .5D, 0), Direction.UP, ground, false);
+        BlockPos obstruction = origin.offset(3, 11, 3);
+        level.setBlockAndUpdate(obstruction, Blocks.STONE.defaultBlockState());
+        helper.assertTrue(house.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit)) == InteractionResult.FAIL
+                        && player.getMainHandItem().is(house) && level.getBlockState(ground.above()).isAir()
+                        && level.getBlockState(obstruction).is(Blocks.STONE),
+                "Obstructed canopy must abort before placing the ladder or consuming the item");
+        level.removeBlock(obstruction, false);
         helper.assertTrue(house.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit)) == InteractionResult.CONSUME
                 && player.getMainHandItem().isEmpty(), "House placement failed or did not consume its item");
         var placedPaintings = level.getEntitiesOfClass(Painting.class, new AABB(origin, origin.offset(7, 5, 7)));
@@ -98,6 +107,16 @@ public final class AcquisitionGameTests {
                 && player.getMainHandItem().getCount() == 1, "Occupied house placement duplicated supplies or consumed the item");
 
         helper.runAfterDelay(5, () -> {
+            for (int i = 1; i <= 7; i++) {
+                var ladder = level.getBlockState(ground.above(i));
+                helper.assertTrue(ladder.is(Blocks.LADDER) && ladder.canSurvive(level, ground.above(i)),
+                        "Missing or unsupported ladder rung " + i);
+            }
+            for (int z = -4; z < 0; z++) for (int y = 1; y <= 2; y++) {
+                helper.assertTrue(level.getBlockState(origin.offset(3, y, z)).isAir(), "Blocked ladder landing or porch");
+            }
+            helper.assertTrue(level.getBlockState(obstruction).getValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT),
+                    "Canopy will decay");
             var lower = level.getBlockState(origin.offset(3, 1, 0));
             var upper = level.getBlockState(origin.offset(3, 2, 0));
             helper.assertTrue(lower.is(Blocks.OAK_DOOR) && upper.is(Blocks.OAK_DOOR)

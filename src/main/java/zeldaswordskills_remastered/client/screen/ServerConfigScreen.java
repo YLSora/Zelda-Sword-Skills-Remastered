@@ -21,22 +21,18 @@ import zeldaswordskills_remastered.config.ZSSConfig;
 import java.util.List;
 import java.util.Locale;
 
-final class ServerConfigScreen extends Screen {
+final class ServerConfigScreen extends ConfigPage {
     private static final String PREFIX = "screen.zeldaswordskills_remastered.structures.";
-    private static final int MOB_PAGE_SIZE = 12;
-    private final Screen parent;
     private final Page page;
     private final ServerSettings settings;
     private final boolean readOnly;
     private final Component hint;
-    private int mobPage;
-    private int top;
+    private int ratePage;
     private Button castle;
     private RateSlider overall;
 
     ServerConfigScreen(Screen parent, Page page) {
-        super(text(key(page, "title")));
-        this.parent = parent;
+        super(parent, text(key(page, "title")));
         this.page = page;
         Minecraft game = Minecraft.getInstance();
         boolean local = game.hasSingleplayerServer();
@@ -60,91 +56,78 @@ final class ServerConfigScreen extends Screen {
         return text(name, settings.get(field) ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
     }
 
-    private Button toggle(int x, int y, int w, int h, String name, BooleanValue field, String tooltip) {
-        var widget = addRenderableWidget(Button.builder(toggleLabel(name, field), button -> {
+    private Button toggle(int y, String name, BooleanValue field, String tooltip) {
+        var widget = button(toggleLabel(name, field), y, button -> {
             settings.set(field, !settings.get(field));
             button.setMessage(toggleLabel(name, field));
             if (field == ZSSConfig.SERVER.generateStructures) updateAvailability();
-        }).bounds(x, y, w, h).tooltip(Tooltip.create(text(tooltip))).build());
+        });
+        widget.setTooltip(Tooltip.create(text(tooltip)));
         widget.active = !readOnly;
         return widget;
     }
 
-    @Override
-    protected void init() {
-        int gap = 8;
-        int column = (Math.min(page == Page.GEAR ? 310 : 408, width - 20) - gap) / 2;
-        int span = column * 2 + gap;
-        int left = width / 2 - span / 2;
-        int right = left + column + gap;
-        int rows = page == Page.GEAR ? 2 : 9;
-        int row = Mth.clamp((height - 60) / rows, 20, 25);
-        int h = Math.min(20, row - 2);
-        top = Math.max(32, (height - row * rows) / 2);
+    @Override protected void init() {
+        int y = TOP + 6;
         var config = ZSSConfig.SERVER;
         switch (page) {
             case STRUCTURES -> {
-                toggle(left, top, column, h, "enabled", config.generateStructures, "enabled_hint");
-                castle = toggle(right, top, column, h, "castle", config.generateRoyalCastle, "castle_hint");
+                toggle(y, "enabled", config.generateStructures, "enabled_hint");
+                castle = toggle(y + ROW, "castle", config.generateRoyalCastle, "castle_hint");
             }
             case FEATURES -> {
-                toggle(left, top, column, h, "features.water", config.allowJarsInWater, "features.water_hint");
-                addRenderableWidget(new CountSlider(right, top, column, h, "features.limit", config.maxJarsPerCluster,
-                        1, 20, "features.limit_hint"));
+                toggle(y, "features.water", config.allowJarsInWater, "features.water_hint");
+                addRenderableWidget(new CountSlider(left(), y + ROW, span(), 20, "features.limit",
+                        config.maxJarsPerCluster, 1, 20, "features.limit_hint"));
             }
             case MOBS -> {
-                toggle(left, top, column, h, "mobs.enabled", config.naturalMonsterSpawning, "mobs.enabled_hint");
-                int pages = (settings.rates.size() + MOB_PAGE_SIZE - 1) / MOB_PAGE_SIZE;
-                addRenderableWidget(Button.builder(Component.literal("<   ").append(text("mobs.page", mobPage + 1, pages))
-                        .append("   >"), b -> {
-                    mobPage = (mobPage + 1) % pages;
-                    rebuildWidgets();
-                }).bounds(right, top, column, h).build());
-                addRenderableWidget(new CountSlider(left, top + row, column, h, "mobs.darknut",
+                toggle(y, "mobs.enabled", config.naturalMonsterSpawning, "mobs.enabled_hint");
+                addRenderableWidget(new CountSlider(left(), y + ROW, span(), 20, "mobs.darknut",
                         config.darknutGraceDays, 0, 30, "mobs.grace_hint"));
-                addRenderableWidget(new CountSlider(right, top + row, column, h, "mobs.wizzrobe",
+                addRenderableWidget(new CountSlider(left(), y + ROW * 2, span(), 20, "mobs.wizzrobe",
                         config.wizzrobeGraceDays, 0, 30, "mobs.grace_hint"));
             }
             case GEAR -> {
-                toggle(left, top, span, h, "gear.house", config.giveLinksHouse, "gear.hint");
-                toggle(left, top + row, span, h, "gear.orb", config.giveBasicSwordOrb, "gear.hint");
+                toggle(y, "gear.house", config.giveLinksHouse, "gear.hint");
+                toggle(y + ROW, "gear.orb", config.giveBasicSwordOrb, "gear.hint");
             }
         }
-
         if (!settings.rates.isEmpty()) {
-            int y = top + (page == Page.MOBS ? 2 : 1) * row;
-            overall = addRenderableWidget(new RateSlider(left, y, span, h, null));
-            List<String> ids = List.copyOf(settings.rates.keySet());
-            int start = mobPage * MOB_PAGE_SIZE;
-            int count = page == Page.MOBS ? Math.min(MOB_PAGE_SIZE, ids.size() - start) : ids.size();
-            int lines = page == Page.FEATURES ? count : (count + 1) / 2;
-            for (int i = 0; i < count; i++) {
-                boolean wide = page == Page.FEATURES || (count % 2 == 1 && i == count - 1);
-                int line = page == Page.STRUCTURES ? i % lines : page == Page.FEATURES ? i : i / 2;
-                boolean rightHand = page == Page.STRUCTURES ? i >= lines : !wide && i % 2 == 1;
-                addRenderableWidget(new RateSlider(rightHand ? right : left, y + (line + 1) * row,
-                        wide ? span : column, h, ids.get(start + i)));
-            }
+            y += (page == Page.MOBS ? 3 : 2) * ROW;
+            overall = addRenderableWidget(new RateSlider(left(), y, span(), 20, null));
+            addRates(y + ROW);
             updateAvailability();
         }
-
-        int bottom = Math.min(height - 24, top + rows * row + 4);
-        if (readOnly) {
-            addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
-                    .bounds((width - column) / 2, bottom, column, 20).build());
-            return;
-        }
-        int buttonWidth = (span - gap * 2) / 3;
-        addRenderableWidget(Button.builder(Component.translatable("screen.zeldaswordskills_remastered.config.reset"), b -> {
+        if (readOnly) button(CommonComponents.GUI_DONE, bottom(), b -> onClose());
+        else footer(() -> {
             settings.reset();
             rebuildWidgets();
-        }).bounds(left, bottom, buttonWidth, 20).build());
-        addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, b -> onClose())
-                .bounds((width - buttonWidth) / 2, bottom, buttonWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("screen.zeldaswordskills_remastered.config.save"), b -> {
-            settings.save();
-            onClose();
-        }).bounds(left + span - buttonWidth, bottom, buttonWidth, 20).build());
+        }, settings::save);
+    }
+
+    private void addRates(int y) {
+        List<String> ids = List.copyOf(settings.rates.keySet());
+        int rows = (bottom() - y) / ROW;
+        int perPage = Math.max(1, ids.size() > rows ? rows - 1 : rows);
+        int pages = (ids.size() + perPage - 1) / perPage;
+        ratePage = Math.min(ratePage, pages - 1);
+        int start = ratePage * perPage;
+        for (int i = start; i < Math.min(start + perPage, ids.size()); i++) {
+            addRenderableWidget(new RateSlider(left(), y + (i - start) * ROW, span(), 20, ids.get(i)));
+        }
+        if (pages > 1) {
+            int nav = y + perPage * ROW;
+            int half = (span() - GAP) / 2;
+            var count = text("mobs.page", ratePage + 1, pages);
+            addRenderableWidget(Button.builder(Component.literal("<  ").append(count), b -> {
+                ratePage--;
+                rebuildWidgets();
+            }).bounds(left(), nav, half, 20).build()).active = ratePage > 0;
+            addRenderableWidget(Button.builder(count.copy().append("  >"), b -> {
+                ratePage++;
+                rebuildWidgets();
+            }).bounds(left() + span() - half, nav, half, 20).build()).active = ratePage + 1 < pages;
+        }
     }
 
     private void updateAvailability() {
@@ -155,17 +138,9 @@ final class ServerConfigScreen extends Screen {
         }
     }
 
-    @Override
-    public void onClose() {
-        minecraft.setScreen(parent);
-    }
-
-    @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
-        graphics.drawCenteredString(font, title, width / 2, top - 28, 0xFFFFFF);
-        graphics.drawCenteredString(font, hint, width / 2, top - 15, readOnly ? 0xFFCC66 : 0xCCCCCC);
+    @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.drawCenteredString(font, hint, width / 2, 24, readOnly ? 0xFFCC66 : 0xCCCCCC);
     }
 
     private abstract static class StepSlider extends AbstractSliderButton {

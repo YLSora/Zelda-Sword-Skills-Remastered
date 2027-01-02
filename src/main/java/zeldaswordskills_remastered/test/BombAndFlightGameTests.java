@@ -17,8 +17,10 @@ import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
@@ -51,6 +53,47 @@ public final class BombAndFlightGameTests {
         cow.setPos(position);
         level.addFreshEntity(cow);
         return cow;
+    }
+
+    @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft", batch = "zssBombDrops")
+    public static void bombsFollowMobDropDecay(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var rules = level.getGameRules();
+        boolean oldMob = rules.getBoolean(GameRules.RULE_MOB_EXPLOSION_DROP_DECAY);
+        boolean oldTnt = rules.getBoolean(GameRules.RULE_TNT_EXPLOSION_DROP_DECAY);
+        try {
+            for (boolean decay : new boolean[] {false, true}) {
+                rules.getRule(GameRules.RULE_MOB_EXPLOSION_DROP_DECAY).set(decay, level.getServer());
+                rules.getRule(GameRules.RULE_TNT_EXPLOSION_DROP_DECAY).set(!decay, level.getServer());
+                var center = helper.absolutePos(new BlockPos(decay ? 22 : 8, 10, 10));
+                var bomb = new ThrownBomb(level, player(level, Vec3.atCenterOf(center.above(10))), BombKind.STANDARD);
+                bomb.setPos(Vec3.atCenterOf(center));
+                bomb.setNoGravity(true);
+                // Fix the sample at 512 blocks so ray randomness cannot mask the loot rule.
+                var sample = BlockPos.betweenClosedStream(center.offset(-4, -4, -4), center.offset(3, 3, 3))
+                        .map(BlockPos::immutable).toList();
+                Consumer<ExplosionEvent.Detonate> fill = event -> {
+                    if (event.getExplosion().getDirectSourceEntity() != bomb) return;
+                    sample.forEach(pos -> level.setBlockAndUpdate(pos, Blocks.DIRT.defaultBlockState()));
+                    event.getAffectedBlocks().clear();
+                    event.getAffectedBlocks().addAll(sample);
+                };
+                MinecraftForge.EVENT_BUS.addListener(fill);
+                try {
+                    for (int tick = 0; tick < 40; tick++) bomb.tick();
+                } finally {
+                    MinecraftForge.EVENT_BUS.unregister(fill);
+                }
+                int count = level.getEntitiesOfClass(ItemEntity.class, new AABB(center).inflate(5)).stream()
+                        .map(ItemEntity::getItem).filter(stack -> stack.is(Items.DIRT)).mapToInt(ItemStack::getCount).sum();
+                helper.assertTrue(decay ? count > 95 && count < 246 : count == 512,
+                        "Unexpected dirt drops with mobExplosionDropDecay=" + decay + ": " + count);
+            }
+        } finally {
+            rules.getRule(GameRules.RULE_MOB_EXPLOSION_DROP_DECAY).set(oldMob, level.getServer());
+            rules.getRule(GameRules.RULE_TNT_EXPLOSION_DROP_DECAY).set(oldTnt, level.getServer());
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft", batch = "zssBombDamage")

@@ -65,6 +65,7 @@ public final class ZSSConfig {
         public final ForgeConfigSpec.BooleanValue naviMovingLight;
         public final ForgeConfigSpec.BooleanValue naviSilent;
         public final ForgeConfigSpec.BooleanValue replacePickupSounds;
+        public final ForgeConfigSpec.BooleanValue renameEmeralds;
 
         private Client(ForgeConfigSpec.Builder builder) {
             builder.push("hud");
@@ -88,6 +89,8 @@ public final class ZSSConfig {
                     .define("naviSilent", false);
             replacePickupSounds = builder.comment("Replace item pickup sounds with the ZeldaSwordSkills_Remastered pickup sounds on this client.")
                     .define("replacePickupSounds", true);
+            renameEmeralds = builder.comment("Display emeralds as Rupees on this client. Custom item names take precedence.")
+                    .define("renameEmeralds", true);
             builder.pop();
         }
     }

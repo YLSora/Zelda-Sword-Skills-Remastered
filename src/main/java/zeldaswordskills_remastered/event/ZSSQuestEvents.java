@@ -1,6 +1,7 @@
 package zeldaswordskills_remastered.event;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.Items;
@@ -28,18 +29,20 @@ public final class ZSSQuestEvents {
 
     @SubscribeEvent
     public static void interactEntity(PlayerInteractEvent.EntityInteract event) {
-        if (event.getTarget() instanceof NaviCreature) {
+        if (event.getTarget() instanceof NaviCreature navi) {
             if (event.getEntity().getItemInHand(event.getHand()).is(Items.GLASS_BOTTLE)) {
                 InteractionResult result = event.getEntity() instanceof ServerPlayer player
-                        ? SpecialItems.NaviBottle.capture(player, (NaviCreature) event.getTarget(), event.getHand())
+                        ? SpecialItems.NaviBottle.capture(player, navi, event.getHand())
                         : InteractionResult.SUCCESS;
                 event.setCancellationResult(result);
                 event.setCanceled(true);
                 return;
             }
-            if (event.getEntity() instanceof ServerPlayer player && event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
-                    && player.isShiftKeyDown() && player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty()
-                    && NaviDialogueService.interact(player, (NaviCreature) event.getTarget())) {
+            // Consume the main-hand click on the client too, before it tries the offhand item.
+            if (event.getHand() == InteractionHand.MAIN_HAND && event.getEntity().isShiftKeyDown()
+                    && event.getEntity().getMainHandItem().isEmpty()
+                    && (event.getLevel().isClientSide || event.getEntity() instanceof ServerPlayer player
+                    && NaviDialogueService.interact(player, navi))) {
                 event.setCancellationResult(InteractionResult.SUCCESS);
                 event.setCanceled(true);
                 return;

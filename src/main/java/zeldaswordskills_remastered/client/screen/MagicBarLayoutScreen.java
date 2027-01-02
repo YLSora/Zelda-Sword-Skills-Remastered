@@ -29,8 +29,6 @@ import java.util.Optional;
  * and toggle display mode and magic value text placement.
  */
 public final class MagicBarLayoutScreen extends Screen {
-    private static final int MAX_PANEL_WIDTH = 286;
-    private static final int PANEL_HEIGHT = 132;
     private static final double SCALE_STEP = 0.05D;
 
     @FunctionalInterface
@@ -62,9 +60,7 @@ public final class MagicBarLayoutScreen extends Screen {
     private int resizeAnchorX;
     private int resizeAnchorY;
 
-    private int panelLeft;
-    private int panelTop;
-    private int panelWidth;
+    private int titleY;
 
     private final Map<MagicBarPosition, Button> presetButtons = new EnumMap<>(MagicBarPosition.class);
     private final List<Button> panelButtons = new ArrayList<>();
@@ -124,27 +120,27 @@ public final class MagicBarLayoutScreen extends Screen {
         displayModeButton = registerPanelButton(Button.builder(displayModeLabel(), b -> {
             displayMode = displayMode.next();
             updateButtonLabels();
-        }).bounds(0, 0, 133, 18).build());
+        }).bounds(0, 0, 133, 20).build());
         textModeButton = registerPanelButton(Button.builder(textModeLabel(), b -> {
             textMode = textMode.next();
             updateButtonLabels();
-        }).bounds(0, 0, 133, 18).build());
+        }).bounds(0, 0, 133, 20).build());
 
         scaleDownButton = registerPanelButton(Button.builder(Component.literal("-"),
-                b -> adjustScale(-SCALE_STEP)).bounds(0, 0, 22, 18).build());
+                b -> adjustScale(-SCALE_STEP)).bounds(0, 0, 22, 20).build());
         scaleResetButton = registerPanelButton(Button.builder(scaleLabel(),
-                b -> setScale(1.0D)).bounds(0, 0, 96, 18).build());
+                b -> setScale(1.0D)).bounds(0, 0, 96, 20).build());
         scaleUpButton = registerPanelButton(Button.builder(Component.literal("+"),
-                b -> adjustScale(SCALE_STEP)).bounds(0, 0, 22, 18).build());
+                b -> adjustScale(SCALE_STEP)).bounds(0, 0, 22, 20).build());
         resetButton = registerPanelButton(Button.builder(
                 Component.translatable("screen.zeldaswordskills_remastered.config.reset"),
-                b -> resetDefaults()).bounds(0, 0, 118, 18).build());
+                b -> resetDefaults()).bounds(0, 0, 118, 20).build());
 
         cancelButton = registerPanelButton(Button.builder(CommonComponents.GUI_CANCEL,
-                b -> onClose()).bounds(0, 0, 133, 18).build());
+                b -> onClose()).bounds(0, 0, 133, 20).build());
         saveButton = registerPanelButton(Button.builder(
                 Component.translatable("screen.zeldaswordskills_remastered.config.save"),
-                b -> saveAndClose()).bounds(0, 0, 133, 18).build());
+                b -> saveAndClose()).bounds(0, 0, 133, 20).build());
 
         layoutControlPanel();
         updateButtonLabels();
@@ -154,7 +150,7 @@ public final class MagicBarLayoutScreen extends Screen {
     private void addPresetButton(MagicBarPosition preset) {
         Button button = registerPanelButton(Button.builder(
                 Component.translatable(preset.translationKey()),
-                b -> selectPreset(preset)).bounds(0, 0, 86, 18).build());
+                b -> selectPreset(preset)).bounds(0, 0, 86, 20).build());
         presetButtons.put(preset, button);
     }
 
@@ -226,50 +222,41 @@ public final class MagicBarLayoutScreen extends Screen {
     }
 
     private void layoutControlPanel() {
-        panelWidth = Math.min(MAX_PANEL_WIDTH, Math.max(204, width - 8));
-        panelLeft = (width - panelWidth) / 2;
-        panelTop = MagicBarLayout.controlPanelTopY(currentBarRect(), panelLeft, panelWidth, PANEL_HEIGHT, height);
-
-        int pad = 7;
-        int innerW = panelWidth - pad * 2;
-        int gap = 5;
-        int col3W = (innerW - gap * 2) / 3;
-        int col3RightW = innerW - col3W * 2 - gap * 2;
-        int halfGap = 6;
-        int halfW = (innerW - halfGap) / 2;
-        int halfRightW = innerW - halfW - halfGap;
-
-        int row1Y = panelTop + 28;
-        placeButton(presetButtons.get(MagicBarPosition.TOP_LEFT), panelLeft + pad, row1Y, col3W);
-        placeButton(presetButtons.get(MagicBarPosition.TOP_CENTER), panelLeft + pad + col3W + gap, row1Y, col3W);
-        placeButton(presetButtons.get(MagicBarPosition.TOP_RIGHT), panelLeft + pad + (col3W + gap) * 2, row1Y, col3RightW);
-
-        int row2Y = panelTop + 48;
-        placeButton(presetButtons.get(MagicBarPosition.BOTTOM_LEFT), panelLeft + pad, row2Y, col3W);
-        placeButton(presetButtons.get(MagicBarPosition.ABOVE_HUNGER), panelLeft + pad + col3W + gap, row2Y, col3W);
-        placeButton(presetButtons.get(MagicBarPosition.BOTTOM_RIGHT), panelLeft + pad + (col3W + gap) * 2, row2Y, col3RightW);
-
-        int row3Y = panelTop + 68;
-        placeButton(displayModeButton, panelLeft + pad, row3Y, halfW);
-        placeButton(textModeButton, panelLeft + pad + halfW + halfGap, row3Y, halfRightW);
-
-        int row4Y = panelTop + 88;
-        int stepW = 22;
-        int smallGap = 3;
-        int scaleTextW = Math.min(96, Math.max(60, innerW / 3));
-        int scaleGroupW = stepW * 2 + smallGap * 2 + scaleTextW;
-        int resetW = Math.max(60, innerW - scaleGroupW - halfGap);
-        int x = panelLeft + pad;
-        placeButton(scaleDownButton, x, row4Y, stepW);
-        x += stepW + smallGap;
-        placeButton(scaleResetButton, x, row4Y, scaleTextW);
-        x += scaleTextW + smallGap;
-        placeButton(scaleUpButton, x, row4Y, stepW);
-        placeButton(resetButton, panelLeft + pad + innerW - resetW, row4Y, resetW);
-
-        int row5Y = panelTop + 109;
-        placeButton(cancelButton, panelLeft + pad, row5Y, halfW);
-        placeButton(saveButton, panelLeft + pad + halfW + halfGap, row5Y, halfRightW);
+        int w = ConfigPage.contentWidth(width);
+        int left = (width - w) / 2;
+        int gap = ConfigPage.GAP;
+        int col = (w - gap * 2) / 3;
+        int middle = w - 2 * (col + gap);
+        int bottom = height - 28;
+        var bar = currentBarRect();
+        // Reserve the strip occupied by the preview, even when the player drags it across a row.
+        int row = Math.min(ConfigPage.ROW, (bottom - ConfigPage.TOP - bar.height() - 6) / 6);
+        row = Math.max(20, row);
+        titleY = 12;
+        if (bar.intersects(new MagicBarLayout.Rect(left, 8, w, 26), 3)) titleY = bar.bottom() + 5;
+        int[] rows = new int[5];
+        int y = titleY + 26;
+        for (int i = 0; i < rows.length; i++) {
+            if (bar.intersects(new MagicBarLayout.Rect(left, y, w, 20), 3)) y = bar.bottom() + 4;
+            rows[i] = y;
+            y += row;
+        }
+        if (bar.intersects(new MagicBarLayout.Rect(left, bottom, w, 20), 3)) bottom = bar.y() - 24;
+        placeButton(presetButtons.get(MagicBarPosition.TOP_LEFT), left, rows[0], col);
+        placeButton(presetButtons.get(MagicBarPosition.TOP_CENTER), left + col + gap, rows[0], middle);
+        placeButton(presetButtons.get(MagicBarPosition.TOP_RIGHT), left + w - col, rows[0], col);
+        placeButton(presetButtons.get(MagicBarPosition.BOTTOM_LEFT), left, rows[1], col);
+        placeButton(presetButtons.get(MagicBarPosition.ABOVE_HUNGER), left + col + gap, rows[1], middle);
+        placeButton(presetButtons.get(MagicBarPosition.BOTTOM_RIGHT), left + w - col, rows[1], col);
+        placeButton(displayModeButton, left, rows[2], w);
+        placeButton(textModeButton, left, rows[3], w);
+        int scaleY = rows[4];
+        placeButton(scaleDownButton, left, scaleY, 24);
+        placeButton(scaleResetButton, left + 24 + gap, scaleY, w - 2 * (24 + gap));
+        placeButton(scaleUpButton, left + w - 24, scaleY, 24);
+        placeButton(resetButton, left, bottom, col);
+        placeButton(cancelButton, left + col + gap, bottom, middle);
+        placeButton(saveButton, left + w - col, bottom, col);
     }
 
     private static void placeButton(Button button, int x, int y, int width) {
@@ -340,7 +327,7 @@ public final class MagicBarLayoutScreen extends Screen {
         MagicBarLayout.Rect handleRect = MagicBarLayout.resizeHandle(barRect, width, height);
 
         if (!draggingBar && !resizingBar) {
-            renderControlPanelBackground(graphics);
+            renderHeading(graphics);
         }
 
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -400,15 +387,13 @@ public final class MagicBarLayoutScreen extends Screen {
         graphics.drawCenteredString(font, label, hungerLeft + 40, statusTop + 1, 0xCCFFE099);
     }
 
-    private void renderControlPanelBackground(GuiGraphics graphics) {
-        graphics.fill(panelLeft, panelTop, panelLeft + panelWidth, panelTop + PANEL_HEIGHT, 0xCC121614);
-        graphics.renderOutline(panelLeft, panelTop, panelWidth, PANEL_HEIGHT, 0xAA7CFF7C);
-        graphics.drawCenteredString(font, title, panelLeft + panelWidth / 2, panelTop + 5, 0xFFFFFFFF);
+    private void renderHeading(GuiGraphics graphics) {
+        graphics.drawCenteredString(font, title, width / 2, titleY, 0xFFFFFF);
         Component status = Component.translatable(
                 "screen.zeldaswordskills_remastered.magic_bar_layout.status",
                 Component.translatable(position.translationKey()),
                 Math.round(scale * 100.0F));
-        graphics.drawCenteredString(font, status, panelLeft + panelWidth / 2, panelTop + 16, 0xFFB8F5B8);
+        graphics.drawCenteredString(font, status, width / 2, titleY + 12, 0xCCCCCC);
     }
 
     private void renderAlignmentGuides(GuiGraphics graphics, MagicBarLayout.Rect barRect) {

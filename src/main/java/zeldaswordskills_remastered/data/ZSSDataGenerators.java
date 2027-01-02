@@ -1060,6 +1060,14 @@ public final class ZSSDataGenerators {
                 Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.resize_tooltip", "Drag bottom-right icon to resize (%s%%)"),
                 Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.hunger_ref", "Hunger Bar"));
         values.forEach(provider::add);
+        provider.add("item.zeldaswordskills_remastered.rupee", chinese ? "卢比" : "Rupee");
+        provider.add("message.zeldaswordskills_remastered.house_space", chinese ? "前方空间不足，请在开阔处点击梯脚所在的地面。" : "Leave room for the hollow tree ahead. Click the ground at the foot of the ladder.");
+        provider.add("screen.zeldaswordskills_remastered.config.configured_unavailable", chinese ? "无法打开 Configured" : "Configured unavailable");
+        provider.add("screen.zeldaswordskills_remastered.config.misc.open", chinese ? "杂项…" : "Miscellaneous...");
+        provider.add("screen.zeldaswordskills_remastered.config.misc.title", chinese ? "杂项" : "Miscellaneous");
+        provider.add("screen.zeldaswordskills_remastered.config.navi.open", chinese ? "娜薇配置…" : "Navi Settings...");
+        provider.add("screen.zeldaswordskills_remastered.config.navi.title", chinese ? "娜薇配置" : "Navi Settings");
+        provider.add("screen.zeldaswordskills_remastered.config.rename_emeralds", chinese ? "将绿宝石显示为卢比：%s" : "Show Emeralds as Rupees: %s");
         addStructureScreenTranslations(provider, chinese);
     }
 

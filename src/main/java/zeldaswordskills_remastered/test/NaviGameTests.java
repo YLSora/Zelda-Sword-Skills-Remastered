@@ -501,12 +501,14 @@ public final class NaviGameTests {
             NaviCreature navi = NaviService.summon(player);
             player.setShiftKeyDown(true);
             player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-            player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
             PlayerInteractEvent.EntityInteract chat = new PlayerInteractEvent.EntityInteract(player, InteractionHand.MAIN_HAND, navi);
             ZSSQuestEvents.interactEntity(chat);
             player.setShiftKeyDown(false);
-            helper.assertTrue(chat.isCanceled() && player.messages.size() == 1 && player.messages.get(0).startsWith("Navi: "),
-                    "Crouching empty-hand interaction must emit an independent idle chat Navi line");
+            helper.assertTrue(chat.isCanceled() && chat.getCancellationResult().consumesAction()
+                            && player.messages.size() == 1 && player.messages.get(0).startsWith("Navi: ")
+                            && player.getOffhandItem().is(Items.SHIELD),
+                    "Crouching with an empty main hand and an offhand shield must trigger exactly one Navi line");
             player.messages.clear();
         });
         helper.runAtTickTime(115, () -> {
