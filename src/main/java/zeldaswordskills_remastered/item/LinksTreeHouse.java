@@ -384,7 +384,18 @@ final class LinksTreeHouse {
     private static void fillShuffled(ServerLevel level, BlockPos pos, ItemStack... stacks) {
         if (!(level.getBlockEntity(pos) instanceof ChestBlockEntity chest)) return;
         var slots = Util.toShuffledList(IntStream.range(0, chest.getContainerSize()), level.random);
-        for (int i = 0; i < stacks.length; i++) chest.setItem(slots.getInt(i), stacks[i]);
+        // Reserve one shuffled slot per item, then use the rest for random portions.
+        int extraSlot = stacks.length;
+        for (int i = 0; i < stacks.length; i++) {
+            var stack = stacks[i];
+            int parts = Math.min(stack.getCount(), 2 + level.random.nextInt(2));
+            while (parts > 1 && extraSlot < slots.size()) {
+                int count = Mth.nextInt(level.random, 1, stack.getCount() - (parts - 1));
+                chest.setItem(slots.getInt(extraSlot++), stack.split(count));
+                parts--;
+            }
+            chest.setItem(slots.getInt(i), stack);
+        }
         chest.setChanged();
     }
 }

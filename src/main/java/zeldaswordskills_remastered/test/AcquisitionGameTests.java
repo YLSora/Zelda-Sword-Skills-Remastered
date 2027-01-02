@@ -197,12 +197,19 @@ public final class AcquisitionGameTests {
     private static ChestBlockEntity checkChest(GameTestHelper helper, BlockPos pos, ItemStack... expected) {
         helper.assertTrue(helper.getLevel().getBlockEntity(pos) instanceof ChestBlockEntity, "Missing chest at " + pos);
         var chest = (ChestBlockEntity) helper.getLevel().getBlockEntity(pos);
-        int occupied = 0;
-        for (int i = 0; i < chest.getContainerSize(); i++) if (!chest.getItem(i).isEmpty()) occupied++;
-        helper.assertTrue(occupied == expected.length, "Unexpected number of stacks in chest at " + pos);
+        int expectedTotal = 0;
         for (var stack : expected) {
             helper.assertTrue(chest.countItem(stack.getItem()) == stack.getCount(), "Expected " + stack + " at " + pos);
+            expectedTotal += stack.getCount();
         }
+        int actualTotal = 0;
+        for (int i = 0; i < chest.getContainerSize(); i++) {
+            var stack = chest.getItem(i);
+            actualTotal += stack.getCount();
+            helper.assertTrue(stack.getCount() <= 1 || stack.getCount() < chest.countItem(stack.getItem()),
+                    "Supplies must be split across slots: " + stack + " at " + pos);
+        }
+        helper.assertTrue(actualTotal == expectedTotal, "Unexpected items in chest at " + pos);
         return chest;
     }
 
