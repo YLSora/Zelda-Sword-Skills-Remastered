@@ -103,6 +103,17 @@ tasks.configureEach {
 }
 
 repositories {
+    // The default Forge endpoint can return 404 for artifacts still present in releases.
+    maven {
+        name = 'MinecraftForgeReleases'
+        url = 'https://maven.minecraftforge.net/releases/'
+        content {
+            includeGroup 'net.minecraftforge'
+            includeGroup 'cpw.mods'
+            includeGroup 'de.oceanlabs.mcp'
+            includeModule 'org.spongepowered', 'mixin'
+        }
+    }
 }
 
 dependencies {
