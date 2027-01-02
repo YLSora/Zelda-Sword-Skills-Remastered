@@ -1,5 +1,6 @@
 package zeldaswordskills_remastered.item;
 
+import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -8,22 +9,26 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.decoration.Painting;
 import net.minecraft.world.entity.decoration.PaintingVariants;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.phys.Vec3;
 import zeldaswordskills_remastered.registry.ZSSRegistries;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 /** The local origin is the center of the raised floor. The ladder faces north before rotation. */
 final class LinksTreeHouse {
+    private static final int PLACE_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+    private static final int LADDER_Z = -7;
+    private static final int SWORD_Z = LADDER_Z - 5;
     private final Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
     private final BlockPos origin;
     private final Rotation rotation;
@@ -35,25 +40,31 @@ final class LinksTreeHouse {
             case NORTH -> Rotation.CLOCKWISE_180;
             default -> Rotation.NONE;
         };
-        origin = foot.relative(direction, 7).above(6);
+        origin = foot.relative(direction, -LADDER_Z).above(6);
     }
 
     static boolean place(ServerPlayer player, BlockPos foot, Direction direction) {
+        ServerLevel level = player.serverLevel();
+        BlockPos feet = player.blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-4, 0, -4), feet.offset(4, 8, 4))) {
+            if (!level.getBlockState(pos).canBeReplaced()) return false;
+        }
+
         var house = new LinksTreeHouse(foot, direction);
         house.trunk();
         house.branches();
         house.porch();
         house.room();
         house.crown();
-        ServerLevel level = player.serverLevel();
-        // Check the entire plan, including the doorway and ladder clearance, before writing.
-        for (var entry : house.blocks.entrySet()) {
-            BlockPos pos = entry.getKey();
-            if (!level.isInWorldBounds(pos) || !level.getWorldBorder().isWithinBounds(pos)
-                    || !level.getBlockState(pos).canBeReplaced() || !level.mayInteract(player, pos)
-                    || (!entry.getValue().isAir() && player.getBoundingBox().intersects(new AABB(pos)))) return false;
+        house.cellar();
+        house.swordChest();
+        // Only the player's clearing needs to be empty. Check the entire build for permission before overwriting.
+        for (BlockPos pos : house.blocks.keySet()) {
+            if (!level.isInWorldBounds(pos) || !level.getWorldBorder().isWithinBounds(pos) || !level.mayInteract(player, pos)) {
+                return false;
+            }
         }
-        house.build(level);
+        house.build(level, player);
         return true;
     }
 
@@ -179,10 +190,10 @@ final class LinksTreeHouse {
             }
         }
         for (int y = -6; y <= 0; y++) {
-            put(0, y, -7, Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH));
+            put(0, y, LADDER_Z, Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH));
         }
-        put(0, 1, -7, Blocks.AIR);
-        put(0, 2, -7, Blocks.AIR);
+        put(0, 1, LADDER_Z, Blocks.AIR);
+        put(0, 2, LADDER_Z, Blocks.AIR);
         for (int s : new int[] {-1, 1}) {
             put(2 * s, -1, -5, Blocks.OAK_WOOD);
             put(s, 1, -4, Blocks.OAK_WOOD);
@@ -225,6 +236,36 @@ final class LinksTreeHouse {
         put(-2, 1, -2, Blocks.CRAFTING_TABLE);
         put(-2, 1, -1, Blocks.FURNACE.defaultBlockState().setValue(FurnaceBlock.FACING, Direction.EAST));
         put(0, 3, 0, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+    }
+
+    private void cellar() {
+        // A 3 x 3 room, two blocks high, sealed below ground even in loose soil or water.
+        for (int x = -2; x <= 2; x++) for (int z = -1; z <= 3; z++) {
+            put(x, -10, z, Blocks.COBBLESTONE);
+            put(x, -7, z, Blocks.OAK_PLANKS);
+            boolean wall = Math.abs(x) == 2 || z == -1 || z == 3;
+            for (int y = -9; y <= -8; y++) put(x, y, z, wall ? Blocks.COBBLESTONE : Blocks.AIR);
+        }
+        // Align the open hatch with the ladder so the last step reaches the floor under the bed's foot.
+        put(-1, 0, 2, Blocks.OAK_TRAPDOOR.defaultBlockState()
+                .setValue(TrapDoorBlock.HALF, Half.TOP).setValue(TrapDoorBlock.FACING, Direction.NORTH));
+        for (int y = -9; y < 0; y++) {
+            put(-1, y, 3, Blocks.OAK_WOOD);
+            put(-1, y, 2, Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH));
+        }
+        put(-1, -8, 0, Blocks.COBWEB);
+        put(1, -8, 2, Blocks.COBWEB);
+        put(1, -8, 1, Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING, Direction.WEST));
+        put(0, -9, 0, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.SOUTH));
+    }
+
+    private void swordChest() {
+        // Clear a walkable route from the foot of the ladder and a full block on every side of the chest.
+        for (int z = SWORD_Z - 1; z < LADDER_Z; z++) for (int x = -1; x <= 1; x++) {
+            put(x, -7, z, Blocks.GRASS_BLOCK);
+            for (int y = -6; y <= -4; y++) put(x, y, z, Blocks.AIR);
+        }
+        put(0, -6, SWORD_Z, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.SOUTH));
     }
 
     private void crown() {
@@ -293,24 +334,57 @@ final class LinksTreeHouse {
         }
     }
 
-    private void build(ServerLevel level) {
+    private void build(ServerLevel level, ServerPlayer player) {
+        // Finish the landing before moving the player, then build over their former position.
+        BlockPos floor = pos(0, 0, -1);
+        for (int y = 0; y <= 3; y++) {
+            BlockPos at = floor.above(y);
+            level.setBlock(at, blocks.remove(at), PLACE_FLAGS);
+        }
+        Vec3 landing = Vec3.atBottomCenterOf(floor.above());
+        player.teleportTo(level, landing.x, landing.y, landing.z, rotation.rotate(Direction.SOUTH).toYRot(), 0);
+        player.setDeltaMovement(Vec3.ZERO);
+        player.fallDistance = 0;
+
         // Install both halves of doors and beds, and supports for hanging lights, before shape updates.
-        blocks.forEach((pos, state) -> level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE));
+        blocks.forEach((pos, state) -> {
+            // Replacing a chest with the same block would retain its previous inventory and loot table.
+            if (state.is(Blocks.CHEST) && level.getBlockState(pos).is(Blocks.CHEST)) {
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), PLACE_FLAGS);
+            }
+            level.setBlock(pos, state, PLACE_FLAGS);
+        });
         blocks.forEach((pos, state) -> {
             if (state.getBlock() instanceof CrossCollisionBlock) {
                 level.setBlock(pos, Block.updateFromNeighbourShapes(state, level, pos), Block.UPDATE_ALL);
             }
         });
-        if (level.getBlockEntity(pos(2, 1, 1)) instanceof ChestBlockEntity chest) {
-            List<Item> supplies = List.of(ZSSRegistries.getItem("hero_tunic_helmet"),
-                    ZSSRegistries.getItem("hero_tunic_chestplate"), ZSSRegistries.getItem("hero_tunic_leggings"),
-                    ZSSRegistries.getItem("hero_tunic_boots"), ZSSRegistries.KOKIRI_SWORD.get(),
-                    ZSSRegistries.DEKU_SHIELD.get(), ZSSRegistries.NAVI_BOTTLE.get());
-            for (int slot = 0; slot < supplies.size(); slot++) chest.setItem(slot, new ItemStack(supplies.get(slot)));
+        fillShuffled(level, pos(2, 1, 1),
+                new ItemStack(ZSSRegistries.getItem("hero_tunic_helmet")),
+                new ItemStack(ZSSRegistries.getItem("hero_tunic_chestplate")),
+                new ItemStack(ZSSRegistries.getItem("hero_tunic_leggings")),
+                new ItemStack(ZSSRegistries.getItem("hero_tunic_boots")),
+                new ItemStack(ZSSRegistries.DEKU_SHIELD.get()), new ItemStack(ZSSRegistries.NAVI_BOTTLE.get()),
+                new ItemStack(Items.OAK_LOG, 8), new ItemStack(Items.STICK, 8),
+                new ItemStack(Items.APPLE, 6), new ItemStack(Items.TORCH, 12),
+                new ItemStack(ZSSRegistries.getItem("deku_nut"), 8), new ItemStack(ZSSRegistries.THROWING_ROCK.get(), 6));
+        fillShuffled(level, pos(0, -9, 0),
+                new ItemStack(Items.EMERALD, 20), new ItemStack(Items.IRON_INGOT, 5),
+                new ItemStack(Items.CHARCOAL, 7), new ItemStack(Items.ARROW, 10),
+                new ItemStack(ZSSRegistries.getItem("standard_bomb"), 3));
+        if (level.getBlockEntity(pos(0, -6, SWORD_Z)) instanceof ChestBlockEntity chest) {
+            chest.setItem(chest.getContainerSize() / 2, new ItemStack(ZSSRegistries.KOKIRI_SWORD.get()));
             chest.setChanged();
         }
         var painting = new Painting(level, pos(-2, 2, 1), rotation.rotate(Direction.EAST),
                 level.registryAccess().registryOrThrow(Registries.PAINTING_VARIANT).getHolderOrThrow(PaintingVariants.PLANT));
         if (painting.survives()) level.addFreshEntity(painting);
+    }
+
+    private static void fillShuffled(ServerLevel level, BlockPos pos, ItemStack... stacks) {
+        if (!(level.getBlockEntity(pos) instanceof ChestBlockEntity chest)) return;
+        var slots = Util.toShuffledList(IntStream.range(0, chest.getContainerSize()), level.random);
+        for (int i = 0; i < stacks.length; i++) chest.setItem(slots.getInt(i), stacks[i]);
+        chest.setChanged();
     }
 }

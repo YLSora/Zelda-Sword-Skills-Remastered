@@ -137,6 +137,10 @@ public final class SpecialItems {
 
     public static final class LinksHouse extends Item {
         public LinksHouse(Properties properties) { super(properties); }
+        @Override public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+            tooltip.add(Component.translatable("message.zeldaswordskills_remastered.house_space").withStyle(ChatFormatting.GRAY));
+        }
+
         @Override public InteractionResult useOn(UseOnContext context) {
             if (context.getLevel().isClientSide) return InteractionResult.SUCCESS;
             if (!(context.getPlayer() instanceof ServerPlayer player)) return InteractionResult.FAIL;
@@ -146,6 +150,7 @@ public final class SpecialItems {
                 return InteractionResult.FAIL;
             }
             if (!player.getAbilities().instabuild) context.getItemInHand().shrink(1);
+            player.displayClientMessage(Component.translatable("message.zeldaswordskills_remastered.house_success"), true);
             return InteractionResult.CONSUME;
         }
     }

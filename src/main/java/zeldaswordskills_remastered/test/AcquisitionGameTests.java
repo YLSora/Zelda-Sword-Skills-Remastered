@@ -8,6 +8,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
@@ -29,6 +30,8 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -61,7 +64,7 @@ public final class AcquisitionGameTests {
 
     @GameTest(template = "zssgametests.dungeon_empty", templateNamespace = "minecraft")
     public static void startingHouseContainsFurnitureAndSupplies(GameTestHelper helper) {
-        BlockPos origin = helper.absolutePos(new BlockPos(13, 8, 13));
+        BlockPos origin = helper.absolutePos(new BlockPos(13, 12, 13));
         helper.startSequence().thenWaitUntil(() -> {
             // Chunk blocks can be ready before saved paintings have joined the level.
             for (int x = origin.getX() >> 4; x <= (origin.getX() + 6) >> 4; x++) {
@@ -74,30 +77,46 @@ public final class AcquisitionGameTests {
     }
 
     private static void verifyStartingHouse(GameTestHelper helper, BlockPos origin) {
-        FakePlayer player = player(helper, "665cdfb1-cd37-4e6f-9359-5717c8e0e7d0", "[ZSS_House_Furniture]");
         var level = helper.getLevel();
+        var player = new FakePlayer(level, new GameProfile(UUID.fromString("665cdfb1-cd37-4e6f-9359-5717c8e0e7d0"), "[ZSS_House_Furniture]")) {
+            // Forge's fake connection ignores teleport packets, including the position update.
+            @Override public void teleportTo(ServerLevel destination, double x, double y, double z, float yaw, float pitch) {
+                moveTo(x, y, z, yaw, pitch);
+            }
+        };
         level.getEntitiesOfClass(Painting.class, new AABB(origin, origin.offset(7, 5, 7)))
                 .forEach(Painting::discard);
-        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-7, -6, -7), origin.offset(13, 14, 13))) {
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-7, -10, -10), origin.offset(13, 14, 13))) {
             level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         }
         BlockPos ground = origin.offset(3, -7, -4);
         player.setYRot(0);
-        player.setPos(Vec3.atBottomCenterOf(ground.above().north(2)));
+        player.setPos(Vec3.atBottomCenterOf(ground.above().south()));
         level.setBlockAndUpdate(ground, Blocks.STONE.defaultBlockState());
         Item house = ZSSRegistries.getItem("links_house");
         player.getAbilities().instabuild = false;
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(house));
         var hit = new BlockHitResult(Vec3.atCenterOf(ground).add(0, .5D, 0), Direction.UP, ground, false);
-        BlockPos obstruction = origin.offset(6, 14, 4);
+        BlockPos obstruction = player.blockPosition().offset(4, 8, 4);
         level.setBlockAndUpdate(obstruction, Blocks.STONE.defaultBlockState());
         helper.assertTrue(house.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit)) == InteractionResult.FAIL
                         && player.getMainHandItem().is(house) && level.getBlockState(ground.above()).isAir()
                         && level.getBlockState(obstruction).is(Blocks.STONE),
-                "Obstructed canopy must abort before placing the ladder or consuming the item");
+                "An obstruction at the edge of the player's clearing must prevent placement and consumption");
         level.removeBlock(obstruction, false);
+        BlockPos canopy = origin.offset(6, 14, 4);
+        BlockPos landing = origin.offset(3, 1, 2);
+        BlockPos swordPos = ground.above().north(5);
+        for (var pos : List.of(canopy, landing, swordPos, swordPos.above(), swordPos.south())) {
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        player.fallDistance = 12;
+        player.setDeltaMovement(0, -1, 0);
         helper.assertTrue(house.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit)) == InteractionResult.CONSUME
                 && player.getMainHandItem().isEmpty(), "House placement failed or did not consume its item");
+        helper.assertTrue(player.blockPosition().equals(landing) && level.noCollision(player)
+                        && player.fallDistance == 0 && player.getDeltaMovement().equals(Vec3.ZERO),
+                "Tree house must move its owner to a safe stop in the room");
         var placedPaintings = level.getEntitiesOfClass(Painting.class, new AABB(origin, origin.offset(7, 5, 7)));
         helper.assertTrue(placedPaintings.size() == 1, "House did not create exactly one painting: " + placedPaintings.size());
         Painting painting = placedPaintings.get(0);
@@ -115,8 +134,8 @@ public final class AcquisitionGameTests {
             for (int z = -4; z < 0; z++) for (int y = 1; y <= 2; y++) {
                 helper.assertTrue(level.getBlockState(origin.offset(3, y, z)).isAir(), "Blocked ladder landing or porch");
             }
-            helper.assertTrue(level.getBlockState(obstruction).getValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT),
-                    "Canopy will decay");
+            helper.assertTrue(level.getBlockState(canopy).getValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT),
+                    "The canopy must replace obstacles outside the clearing and remain persistent");
             var lower = level.getBlockState(origin.offset(3, 1, 0));
             var upper = level.getBlockState(origin.offset(3, 2, 0));
             helper.assertTrue(lower.is(Blocks.OAK_DOOR) && upper.is(Blocks.OAK_DOOR)
@@ -131,15 +150,32 @@ public final class AcquisitionGameTests {
                     && foot.getValue(BedBlock.PART) == BedPart.FOOT && head.getValue(BedBlock.PART) == BedPart.HEAD
                     && foot.getValue(BedBlock.FACING) == Direction.EAST && head.getValue(BedBlock.FACING) == Direction.EAST,
                     "White bed halves are missing or disconnected");
-            String[] supplies = {"hero_tunic_helmet", "hero_tunic_chestplate", "hero_tunic_leggings", "hero_tunic_boots",
-                    "kokiri_sword", "deku_shield", "navi_bottle"};
-            helper.assertTrue(level.getBlockEntity(origin.offset(5, 1, 4)) instanceof ChestBlockEntity, "Supply chest is missing");
-            var chest = (ChestBlockEntity) level.getBlockEntity(origin.offset(5, 1, 4));
-            for (int slot = 0; slot < chest.getContainerSize(); slot++) {
-                ItemStack stack = chest.getItem(slot);
-                helper.assertTrue(slot < supplies.length ? stack.is(ZSSRegistries.getItem(supplies[slot])) && stack.getCount() == 1
-                        : stack.isEmpty(), "Supply chest contents differ from the starter kit");
+            checkChest(helper, origin.offset(5, 1, 4),
+                    new ItemStack(ZSSRegistries.getItem("hero_tunic_helmet")),
+                    new ItemStack(ZSSRegistries.getItem("hero_tunic_chestplate")),
+                    new ItemStack(ZSSRegistries.getItem("hero_tunic_leggings")),
+                    new ItemStack(ZSSRegistries.getItem("hero_tunic_boots")),
+                    new ItemStack(ZSSRegistries.DEKU_SHIELD.get()), new ItemStack(ZSSRegistries.NAVI_BOTTLE.get()),
+                    new ItemStack(Items.OAK_LOG, 8), new ItemStack(Items.STICK, 8),
+                    new ItemStack(Items.APPLE, 6), new ItemStack(Items.TORCH, 12),
+                    new ItemStack(ZSSRegistries.getItem("deku_nut"), 8), new ItemStack(ZSSRegistries.THROWING_ROCK.get(), 6));
+            var swordChest = checkChest(helper, swordPos, new ItemStack(ZSSRegistries.KOKIRI_SWORD.get()));
+            helper.assertTrue(swordChest.getItem(13).is(ZSSRegistries.KOKIRI_SWORD.get())
+                            && level.isEmptyBlock(swordPos.above()) && level.isEmptyBlock(swordPos.south()),
+                    "The sword must be centered in a visible, accessible chest five blocks from the ladder");
+            BlockPos hatchPos = origin.offset(2, 0, 5);
+            var hatch = level.getBlockState(hatchPos);
+            helper.assertTrue(hatch.is(Blocks.OAK_TRAPDOOR) && !hatch.getValue(TrapDoorBlock.OPEN),
+                    "The foot of the bed must hide the closed hatch");
+            for (int i = 1; i <= 9; i++) {
+                var rung = level.getBlockState(hatchPos.below(i));
+                helper.assertTrue(rung.is(Blocks.LADDER) && rung.canSurvive(level, hatchPos.below(i))
+                                && rung.getValue(LadderBlock.FACING) == hatch.getValue(TrapDoorBlock.FACING),
+                        "Broken cellar ladder at depth " + i);
             }
+            checkChest(helper, origin.offset(3, -9, 3), new ItemStack(Items.EMERALD, 20),
+                    new ItemStack(Items.IRON_INGOT, 5), new ItemStack(Items.CHARCOAL, 7), new ItemStack(Items.ARROW, 10),
+                    new ItemStack(ZSSRegistries.getItem("standard_bomb"), 3));
             helper.assertTrue(level.getBlockState(origin.offset(1, 1, 3)).is(Blocks.OAK_FENCE)
                     && level.getBlockState(origin.offset(1, 2, 3)).is(Blocks.OAK_PRESSURE_PLATE)
                     && level.getBlockState(origin.offset(2, 1, 3)).is(Blocks.OAK_STAIRS)
@@ -156,6 +192,18 @@ public final class AcquisitionGameTests {
             player.discard();
             helper.succeed();
         });
+    }
+
+    private static ChestBlockEntity checkChest(GameTestHelper helper, BlockPos pos, ItemStack... expected) {
+        helper.assertTrue(helper.getLevel().getBlockEntity(pos) instanceof ChestBlockEntity, "Missing chest at " + pos);
+        var chest = (ChestBlockEntity) helper.getLevel().getBlockEntity(pos);
+        int occupied = 0;
+        for (int i = 0; i < chest.getContainerSize(); i++) if (!chest.getItem(i).isEmpty()) occupied++;
+        helper.assertTrue(occupied == expected.length, "Unexpected number of stacks in chest at " + pos);
+        for (var stack : expected) {
+            helper.assertTrue(chest.countItem(stack.getItem()) == stack.getCount(), "Expected " + stack + " at " + pos);
+        }
+        return chest;
     }
 
     @GameTest(template = "zssgametests.empty", templateNamespace = "minecraft")

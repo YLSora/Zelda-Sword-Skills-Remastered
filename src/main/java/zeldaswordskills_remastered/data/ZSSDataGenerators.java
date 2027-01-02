@@ -1061,7 +1061,11 @@ public final class ZSSDataGenerators {
                 Map.entry("screen.zeldaswordskills_remastered.magic_bar_layout.hunger_ref", "Hunger Bar"));
         values.forEach(provider::add);
         provider.add("item.zeldaswordskills_remastered.rupee", chinese ? "卢比" : "Rupee");
-        provider.add("message.zeldaswordskills_remastered.house_space", chinese ? "前方空间不足，请在开阔处点击梯脚所在的地面。" : "Leave room for the hollow tree ahead. Click the ground at the foot of the ladder.");
+        provider.add("message.zeldaswordskills_remastered.house_space", chinese
+                ? "生成至少需要9x9x9的空间，并建议在野外空旷处生成"
+                : "The treehouse needs at least 9x9x9 blocks of space. Choose an open area outdoors.");
+        provider.add("message.zeldaswordskills_remastered.house_success", chinese
+                ? "成功在此处生成了树屋！" : "Treehouse built here successfully!");
         provider.add("screen.zeldaswordskills_remastered.config.configured_unavailable", chinese ? "无法打开 Configured" : "Configured unavailable");
         provider.add("screen.zeldaswordskills_remastered.config.misc.open", chinese ? "杂项…" : "Miscellaneous...");
         provider.add("screen.zeldaswordskills_remastered.config.misc.title", chinese ? "杂项" : "Miscellaneous");
